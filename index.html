@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>粒子圣诞树 · 手势召唤</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #02030a; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #fff; user-select: none; }
+  #scene { position: fixed; inset: 0; display: block; cursor: grab; touch-action: none; }
+  #scene:active { cursor: grabbing; }
+
+  #hud { position: fixed; left: 0; right: 0; bottom: 36px; text-align: center; pointer-events: none; }
+  #hint { font-size: 22px; letter-spacing: 2px; text-shadow: 0 0 12px rgba(255,220,150,.8); transition: opacity .4s; }
+  #sub { margin-top: 8px; font-size: 14px; opacity: .6; letter-spacing: 1px; }
+  #dots { margin-top: 14px; display: flex; gap: 10px; justify-content: center; }
+  #dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); transition: all .4s; }
+  #dots span.on { background: #ffd56a; box-shadow: 0 0 10px #ffd56a; }
+
+  #title {
+    position: fixed; top: 3.6%; width: 100%; text-align: center;
+    font-size: 52px; font-family: "Brush Script MT", "Segoe Script", cursive;
+    color: #ffe8a8;
+    text-shadow: 0 0 20px #ffb84d, 0 0 40px #ff7a3d;
+    opacity: 0; transform: translateY(-10px) scale(0.96);
+    transition: opacity 1.2s ease, transform 1.2s ease;
+    pointer-events: none;
+  }
+  #title.cn {
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+    font-size: 50px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    padding-left: 0.2em;
+    background: linear-gradient(180deg, #fffdf2 0%, #ffe699 38%, #f7b733 75%, #e67e22 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 12px rgba(255, 214, 112, 0.8))
+            drop-shadow(0 0 28px rgba(255, 140, 50, 0.55))
+            drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+  }
+  #title.cn::before, #title.cn::after {
+    content: "✦";
+    font-size: 26px;
+    vertical-align: 0.25em;
+    margin: 0 14px;
+    background: linear-gradient(180deg, #fff8d6, #ffd25a);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #title.show { opacity: 1; transform: translateY(0) scale(1); }
+
+  #cam { position: fixed; right: 18px; bottom: 18px; width: 220px; height: 165px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); background: #000; box-shadow: 0 0 20px rgba(0,0,0,.6); }
+  #cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #cam video { opacity: .55; }
+  #camStatus { position: absolute; left: 8px; top: 6px; font-size: 12px; opacity: .85; z-index: 2; text-shadow: 0 0 4px #000; }
+  #gesture { position: absolute; right: 8px; top: 4px; font-size: 22px; z-index: 2; }
+
+  #flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at center, rgba(255,230,170,.35), transparent 60%); opacity: 0; transition: opacity .6s; }
+  #audioBtn { position: fixed; right: 18px; top: 18px; z-index: 10; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255,232,168,.35); background: rgba(6,16,32,.65); color: #ffe8a8; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); transition: all .25s; }
+  #audioBtn:hover { background: rgba(255,220,140,.2); border-color: rgba(255,232,168,.75); }
+
+  @media (max-width: 768px) {
+    #title { top: 6.5%; font-size: 34px; }
+    #title.cn { font-size: 28px; letter-spacing: 0.14em; padding-left: 0.14em; }
+    #title.cn::before, #title.cn::after { font-size: 16px; margin: 0 6px; }
+    #audioBtn { right: 12px; top: 12px; padding: 6px 12px; font-size: 12px; }
+    #hud { bottom: 18px; padding: 0 14px; }
+    #hint { font-size: 16px; letter-spacing: 1px; }
+    #sub { font-size: 11px; margin-top: 6px; }
+    #dots { margin-top: 10px; }
+    #cam { right: 10px; bottom: 112px; width: 112px; height: 148px; border-radius: 10px; }
+    #camStatus { font-size: 10px; left: 6px; top: 5px; }
+    #gesture { font-size: 18px; right: 6px; top: 3px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/",
+    "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+  }
+}
+</script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="flash"></div>
+  <button id="audioBtn" type="button">🔇 点击任意处开启圣诞音乐</button>
+  <div id="title">Merry Christmas</div>
+
+  <div id="hud">
+    <div id="hint">✊ 张开手掌，再握拳 —— 召唤圣诞树</div>
+    <div id="sub">👋 张开手掌左右挥动可旋转视角 · 没有摄像头？点击 = 抓握，拖动 = 旋转，空格 = 抓握</div>
+    <div id="dots"><span></span><span></span><span></span></div>
+  </div>
+
+  <div id="cam">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div id="camStatus">正在加载手势模型…</div>
+    <div id="gesture"></div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
