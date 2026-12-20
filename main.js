@@ -34,9 +34,10 @@ const N_TREE = IS_MOBILE ? 22000 : 70000;
 const N_BALLS = IS_MOBILE ? 2400 : 6600;
 const N_GARLAND = IS_MOBILE ? 2000 : 5400;
 const N_RIBBON = IS_MOBILE ? 1200 : 3200;
+const N_ICICLES = IS_MOBILE ? 900 : 2400;
 const N_LIGHTS = IS_MOBILE ? 1400 : 3800;
 const N_STAR = IS_MOBILE ? 1200 : 3000;
-const N = N_TREE + N_BALLS + N_GARLAND + N_RIBBON + N_LIGHTS + N_STAR;
+const N = N_TREE + N_BALLS + N_GARLAND + N_RIBBON + N_ICICLES + N_LIGHTS + N_STAR;
 const MOB_GAIN = IS_MOBILE ? 1.55 : 1.0;
 const MOB_SIZE = IS_MOBILE ? 1.22 : 1.0;
 const G_TREE = 1, G_DECO = 2, G_STAR = 3;   // 组号 == 第几次抓握点亮
@@ -235,6 +236,30 @@ for (let n = 0; n < N_RIBBON; n++, idx++) {
   delay[i] = s * 1.2;
 }
 
+// ---- 晶莹垂坠冰柱（挂在松枝外梢，如冰晶吊坠般折射星芒） ----
+const icicleTips = [];
+for (let k = 0; k < 56; k++) {
+  const y = rand(1.1, H - 1.8);
+  const a = (k / 56) * Math.PI * 2 * 3.0 + rand(-0.2, 0.2);
+  const r = treeRadius(y) * 1.03;
+  icicleTips.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, len: rand(0.45, 0.88) });
+}
+for (let n = 0; n < N_ICICLES; n++, idx++) {
+  const i = idx;
+  setCloud(i);
+  group[i] = G_DECO;
+  const ic = icicleTips[n % icicleTips.length];
+  const s = Math.random();
+  const rad = (1 - s) * 0.045;
+  const a = Math.random() * Math.PI * 2;
+  shape.set([ic.x + Math.cos(a) * rad, ic.y - s * ic.len, ic.z + Math.sin(a) * rad], i * 3);
+  const b = (0.38 + 0.42 * (1 - s)) * MOB_GAIN;
+  colShape.set([0.62 * b, 0.88 * b, 1.0 * b], i * 3);
+  sizeShape[i] = rand(0.042, 0.072) * MOB_SIZE;
+  twinkleShape[i] = s < 0.2 || s > 0.85 ? 0.85 : 0.25;
+  delay[i] = Math.random() * 1.1;
+}
+
 // ---- 精致微光灯串 ----
 const lightColors = [[1.0, 0.84, 0.42], [1.0, 0.96, 0.82], [1.0, 0.30, 0.24], [0.42, 0.76, 1.0], [1.0, 0.62, 0.18]];
 for (let n = 0; n < N_LIGHTS; n++, idx++) {
@@ -343,19 +368,26 @@ const pointMat = new THREE.ShaderMaterial({
     uniform float uTime;
     uniform float uScale;
     varying vec3 vColor;
+    varying float vFlare;
     void main() {
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
       float tw = 1.0 + twinkle * 0.7 * sin(uTime * (2.0 + fract(phase * 3.7) * 3.0) + phase);
       gl_PointSize = size * uScale * max(tw, 0.2) / -mv.z;
-      vColor = color * (0.65 + 0.35 * tw);
+      vColor = color * (0.68 + 0.32 * tw);
+      vFlare = smoothstep(0.35, 0.95, twinkle) * max(0.0, tw - 0.6);
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: /* glsl */ `
     varying vec3 vColor;
+    varying float vFlare;
     void main() {
-      float d = length(gl_PointCoord - 0.5);
+      vec2 p = gl_PointCoord - 0.5;
+      float d = length(p);
       if (d > 0.5) discard;
-      float a = pow(smoothstep(0.5, 0.0, d), 1.6);
+      // 柔和核心光晕 + 高闪烁灯珠/星芒的电影级十字钻石星光
+      float core = pow(smoothstep(0.5, 0.0, d), 1.65);
+      float crossFlare = (exp(-abs(p.x) * 22.0 - abs(p.y) * 4.5) + exp(-abs(p.y) * 22.0 - abs(p.x) * 4.5)) * 0.55 * vFlare;
+      float a = min(1.0, core + crossFlare * smoothstep(0.5, 0.1, d));
       gl_FragColor = vec4(vColor * a, a);
     }`,
   transparent: true,
@@ -367,186 +399,149 @@ points.frustumCulled = false;
 scene.add(points);
 
 // ============================================================
-//  纯净暗夜南极背景：深邃极夜星空 + 优雅丝绸极光 + 微光冰原雪地
+//  电影级 360° 无畸变南极冰川极光全景背景 + 树底雪地暖光 + 电影景深光斑(Bokeh)
 // ============================================================
-const skyUniforms = { uTime: { value: 0 } };
-const skyGeo = new THREE.SphereGeometry(220, 48, 32);
-const skyMat = new THREE.ShaderMaterial({
+const antTex = new THREE.TextureLoader().load('./assets/antarctica_bg.jpg');
+antTex.wrapS = THREE.MirroredRepeatWrapping;
+antTex.wrapT = THREE.ClampToEdgeWrapping;
+antTex.colorSpace = THREE.SRGBColorSpace;
+
+const skyUniforms = { uTex: { value: antTex }, uTime: { value: 0 } };
+// 用无畸变大圆柱环绕（3 次镜像平铺 ≈ 原生 16:9 比例，地平线笔直、冰川与雪原 0 拉伸！）
+const bgCylGeo = new THREE.CylinderGeometry(180, 180, 210, 96, 1, true);
+const bgCylMat = new THREE.ShaderMaterial({
   uniforms: skyUniforms,
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   vertexShader: /* glsl */ `
-    varying vec3 vDir;
+    varying vec2 vUv;
     void main() {
-      vDir = normalize(position);
+      vUv = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: /* glsl */ `
+    uniform sampler2D uTex;
     uniform float uTime;
-    varying vec3 vDir;
-
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    float noise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-    }
-    float fbm(vec2 p) {
-      float v = 0.0, a = 0.5;
-      for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
-        p *= 2.03;
-        a *= 0.5;
-      }
-      return v;
-    }
-
+    varying vec2 vUv;
     void main() {
-      vec3 d = normalize(vDir);
-      float h = clamp(d.y, 0.0, 1.0);
+      // 将图片正中央（冰川左右分列、中间开阔雪原、上方翠绿丝绸极光）精准对准默认镜头正后方
+      float u = vUv.x * 3.0;
+      float v = clamp(vUv.y, 0.005, 0.995);
+      vec3 col = texture2D(uTex, vec2(u, v)).rgb;
 
-      // 深邃纯净的极夜靛蓝渐变（稍深沉，让高饱和圣诞树更饱满夺目）
-      vec3 horizon = vec3(0.016, 0.040, 0.085);
-      vec3 mid     = vec3(0.006, 0.017, 0.044);
-      vec3 zenith  = vec3(0.002, 0.005, 0.015);
-      vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
-      col = mix(col, zenith, smoothstep(0.24, 0.85, h));
-
-      // 天空高处的优雅丝绸极光（直接投影在真实极夜天穹上，柔顺无接缝）
-      if (d.y > 0.03) {
-        vec2 p = d.xz / (d.y + 0.32);
-        float t = uTime * 0.08;
-        // 两条错落蜿蜒的丝绸光带
-        float w1 = fbm(vec2(p.x * 1.15 + t, p.y * 0.45 - t * 0.6));
-        float band1 = exp(-pow((p.y + 0.55 - (w1 - 0.5) * 1.35) * 3.8, 2.0));
-        float curtain1 = 0.45 + 0.55 * fbm(vec2(p.x * 6.5 + t * 2.2, p.y * 1.6));
-
-        float w2 = fbm(vec2(p.x * 0.9 - t * 0.8 + 4.2, p.y * 0.5 + t * 0.4));
-        float band2 = exp(-pow((p.y - 0.35 - (w2 - 0.5) * 1.45) * 3.2, 2.0));
-        float curtain2 = 0.45 + 0.55 * fbm(vec2(p.x * 5.2 - t * 1.8 + 2.1, p.y * 1.4));
-
-        float heightFade = smoothstep(0.05, 0.24, d.y) * smoothstep(0.82, 0.32, d.y);
-        float a1 = band1 * curtain1 * heightFade;
-        float a2 = band2 * curtain2 * heightFade * 0.7;
-
-        vec3 aurora1 = mix(vec3(0.08, 0.72, 0.52), vec3(0.14, 0.48, 0.78), smoothstep(0.18, 0.52, d.y));
-        vec3 aurora2 = mix(vec3(0.10, 0.58, 0.68), vec3(0.38, 0.22, 0.68), smoothstep(0.22, 0.58, d.y));
-        col += aurora1 * a1 * 0.48 + aurora2 * a2 * 0.42;
-      }
+      // 略微压暗成电影级暗夜南极氛围，衬托前景发光圣诞树
+      col *= 0.82;
+      // 极光区域（上半天空的翠绿/青紫光带）柔和流动呼吸感
+      float auroraMask = smoothstep(0.50, 0.78, v) * smoothstep(0.08, 0.35, col.g - col.r * 0.6);
+      float breath = 1.0 + 0.18 * sin(uTime * 0.65 + vUv.x * 18.0) * auroraMask;
+      col *= breath;
 
       gl_FragColor = vec4(col, 1.0);
     }`,
 });
-scene.add(new THREE.Mesh(skyGeo, skyMat));
+const bgCyl = new THREE.Mesh(bgCylGeo, bgCylMat);
+bgCyl.position.y = 4.5;
+// 旋转圆柱，让冰川左右对称框景、极光居中，镜像接缝完全移出默认视野
+bgCyl.rotation.y = Math.PI / 2 + 0.42;
+scene.add(bgCyl);
 
-// ---- 深空繁星 ----
-const BG_STARS = 1300;
-const bgStarPos = new Float32Array(BG_STARS * 3);
-const bgStarCol = new Float32Array(BG_STARS * 3);
-const bgStarSize = new Float32Array(BG_STARS);
-for (let i = 0; i < BG_STARS; i++) {
-  const th = Math.random() * Math.PI * 2;
-  const ph = Math.acos(rand(0.04, 1.0));
-  const r = 195;
-  bgStarPos.set([r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)], i * 3);
-  const b = rand(0.18, 0.52);
-  bgStarCol.set([b * 0.85, b * 0.93, b], i * 3);
-  bgStarSize[i] = rand(0.55, 1.35);
-}
-const bgStarGeo = new THREE.BufferGeometry();
-bgStarGeo.setAttribute('position', new THREE.BufferAttribute(bgStarPos, 3));
-bgStarGeo.setAttribute('color', new THREE.BufferAttribute(bgStarCol, 3));
-bgStarGeo.setAttribute('size', new THREE.BufferAttribute(bgStarSize, 1));
-bgStarGeo.setAttribute('phase', new THREE.BufferAttribute(new Float32Array(BG_STARS).map(() => Math.random() * 6.28), 1));
-bgStarGeo.setAttribute('twinkle', new THREE.BufferAttribute(new Float32Array(BG_STARS).fill(0.55), 1));
-const bgStarMat = pointMat.clone();
-bgStarMat.fog = false;
-scene.add(new THREE.Points(bgStarGeo, bgStarMat));
+// 顶部与底部纯色封顶，防止极端角度露出黑缝
+const capGeo = new THREE.CircleGeometry(182, 48);
+const topCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0x050e1c, side: THREE.BackSide, fog: false, depthWrite: false }));
+topCap.rotation.x = Math.PI / 2;
+topCap.position.y = 109;
+scene.add(topCap);
+const botCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0x0b1626, side: THREE.FrontSide, fog: false, depthWrite: false }));
+botCap.rotation.x = -Math.PI / 2;
+botCap.position.y = -112;
+scene.add(botCap);
 
-// ---- 柔和雪原冰面着色器（丝滑融入天际寒雾 + 风雕雪纹 + 树底暖光 + 冰晶微闪） ----
+// ---- 树底透明雪地暖金倒影光晕（柔和照亮真实南极雪原） ----
 const groundUniforms = { uTime: { value: 0 }, uGlow: { value: 0 } };
-const snowGroundGeo = new THREE.PlaneGeometry(260, 260, 128, 128);
-snowGroundGeo.rotateX(-Math.PI / 2);
-const sgPos = snowGroundGeo.attributes.position;
-for (let i = 0; i < sgPos.count; i++) {
-  const x = sgPos.getX(i), z = sgPos.getZ(i);
-  const r = Math.hypot(x, z);
-  const mask = THREE.MathUtils.smoothstep(r, 5, 32);
-  const drift = (Math.sin(x * 0.06 + z * 0.02) * Math.cos(z * 0.055) * 0.95
-               + Math.sin(x * 0.15 - z * 0.12) * 0.28) * mask;
-  sgPos.setY(i, -1.35 + drift);
-}
-snowGroundGeo.computeVertexNormals();
-const snowGroundMat = new THREE.ShaderMaterial({
+const snowGlowGeo = new THREE.CircleGeometry(15, 48);
+snowGlowGeo.rotateX(-Math.PI / 2);
+const snowGlowMat = new THREE.ShaderMaterial({
   uniforms: groundUniforms,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
   fog: false,
   vertexShader: /* glsl */ `
-    varying vec3 vWorldPos;
-    varying vec3 vNormal;
-    void main() {
-      vec4 wp = modelMatrix * vec4(position, 1.0);
-      vWorldPos = wp.xyz;
-      vNormal = normalize(mat3(modelMatrix) * normal);
-      gl_Position = projectionMatrix * viewMatrix * wp;
-    }`,
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform float uTime;
     uniform float uGlow;
-    varying vec3 vWorldPos;
-    varying vec3 vNormal;
-
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    float noise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-    }
-
+    varying vec2 vUv;
     void main() {
-      vec2 xz = vWorldPos.xz;
-      float dist = length(xz);
-      // 风雕雪波微法线扰动
-      float n1 = noise(xz * 0.22);
-      float n2 = noise(xz * 0.75 + vec2(3.1, 1.7));
-      vec3 N = normalize(vNormal + vec3((n1 - 0.5) * 0.22, 0.0, (n2 - 0.5) * 0.22));
-
-      // 月光与极光在雪坡上的柔和明暗层次（深邃暗淡极夜月光蓝，衬托高饱和圣诞树）
-      vec3 moonDir = normalize(vec3(-0.45, 0.65, -0.45));
-      float diff = max(dot(N, moonDir), 0.0);
-      vec3 snowShadow = vec3(0.009, 0.022, 0.050);
-      vec3 snowLit    = vec3(0.032, 0.062, 0.118);
-      vec3 col = mix(snowShadow, snowLit, 0.35 + 0.65 * diff);
-      // 极光映在雪面上的微弱翡翠青泛光
-      col += vec3(0.008, 0.030, 0.036) * (0.4 + 0.6 * n1) * (1.0 - smoothstep(10.0, 85.0, dist));
-
-      // 圣诞树底部洒落的克制暖金倒影
-      float treeLight = exp(-dist * dist / 46.0) * uGlow;
-      col += vec3(0.14, 0.09, 0.03) * treeLight;
-
-      // 精细圆形雪晶微闪（真实雪地上的细小针尖反光，绝非方块）
-      vec2 gUv = xz * 2.8;
-      vec2 cell = floor(gUv);
-      vec2 fUv = fract(gUv) - 0.5;
-      float sp = hash(cell);
-      if (sp > 0.93 && dist < 44.0) {
-        vec2 jitter = vec2(hash(cell + 17.3) - 0.5, hash(cell + 41.7) - 0.5) * 0.6;
-        float dotGlint = smoothstep(0.09, 0.0, length(fUv - jitter));
-        float tw = 0.4 + 0.6 * sin(uTime * 2.8 + sp * 120.0);
-        col += vec3(0.24, 0.38, 0.54) * dotGlint * tw * (1.0 - dist / 44.0);
-      }
-
-      // 远处平滑雾化，与天空地平线颜色 100% 无缝融为一体
-      float horizonFog = smoothstep(26.0, 118.0, dist);
-      vec3 horizonCol = vec3(0.016, 0.040, 0.085);
-      col = mix(col, horizonCol, horizonFog);
-
-      gl_FragColor = vec4(col, 1.0);
+      float d = length(vUv - 0.5) * 2.0;
+      float f = pow(max(0.0001, 1.0 - d), 2.5) * step(d, 1.0) * uGlow;
+      gl_FragColor = vec4(vec3(0.32, 0.22, 0.08) * f, f * 0.45);
     }`,
 });
-scene.add(new THREE.Mesh(snowGroundGeo, snowGroundMat));
+const snowGlow = new THREE.Mesh(snowGlowGeo, snowGlowMat);
+snowGlow.position.y = -1.28;
+scene.add(snowGlow);
+
+// ---- 电影级景深前景柔焦光斑（Bokeh Orbs：营造梦幻空间纵深） ----
+const BOKEH = IS_MOBILE ? 90 : 240;
+const bokehPos = new Float32Array(BOKEH * 3);
+const bokehCol = new Float32Array(BOKEH * 3);
+const bokehSize = new Float32Array(BOKEH);
+const bokehPhase = new Float32Array(BOKEH);
+const bokehBaseY = new Float32Array(BOKEH);
+for (let i = 0; i < BOKEH; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = rand(8, 22);
+  const y = rand(-0.5, 16);
+  bokehPos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3);
+  bokehBaseY[i] = y;
+  bokehPhase[i] = Math.random() * Math.PI * 2;
+  const warm = Math.random() < 0.65;
+  const b = rand(0.06, 0.14);
+  bokehCol.set(warm ? [1.0 * b, 0.78 * b, 0.35 * b] : [0.45 * b, 0.82 * b, 1.0 * b], i * 3);
+  bokehSize[i] = rand(0.45, 1.15);
+}
+const bokehGeo = new THREE.BufferGeometry();
+bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3).setUsage(THREE.DynamicDrawUsage));
+bokehGeo.setAttribute('color', new THREE.BufferAttribute(bokehCol, 3));
+bokehGeo.setAttribute('size', new THREE.BufferAttribute(bokehSize, 1));
+bokehGeo.setAttribute('phase', new THREE.BufferAttribute(bokehPhase, 1));
+bokehGeo.setAttribute('twinkle', new THREE.BufferAttribute(new Float32Array(BOKEH).fill(0.25), 1));
+const bokehMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uScale: { value: 1 } },
+  vertexShader: /* glsl */ `
+    attribute vec3 color;
+    attribute float size;
+    attribute float phase;
+    uniform float uTime;
+    uniform float uScale;
+    varying vec3 vColor;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      float pulse = 0.75 + 0.25 * sin(uTime * 1.1 + phase);
+      gl_PointSize = size * uScale * pulse / -mv.z;
+      vColor = color * pulse;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: /* glsl */ `
+    varying vec3 vColor;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      // 柔和电影镜头散景圆斑（微亮边缘 + 柔和内芯）
+      float soft = smoothstep(0.5, 0.12, d);
+      float ring = smoothstep(0.5, 0.36, d) * smoothstep(0.22, 0.38, d) * 0.35;
+      float a = (soft * 0.65 + ring);
+      gl_FragColor = vec4(vColor * a, a);
+    }`,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+bokehPoints.frustumCulled = false;
+scene.add(bokehPoints);
 
 // ---- 暗淡极地光照 ----
 scene.add(new THREE.HemisphereLight(0x3a7a8c, 0x0b1a2a, 1.05));
@@ -560,7 +555,6 @@ const treeGlow = new THREE.PointLight(0xffc26b, 0, 22, 1.5);
 treeGlow.position.set(0, 3.0, 0);
 scene.add(treeGlow);
 
-// ---- 树底透明雪地光晕承接盘（已由雪原着色器统一渲染，避免叠加过曝） ----
 const glowDiscMat = { uniforms: { uGlow: { value: 0 } } };
 
 // ============================================================
@@ -1563,7 +1557,7 @@ function frame(now) {
   geo.attributes.size.needsUpdate = true;
   geo.attributes.twinkle.needsUpdate = true;
 
-  // 飘雪
+  // 飘雪 & 电影景深柔焦光斑缓动
   for (let i = 0; i < SNOW; i++) {
     snowPos[i * 3 + 1] -= snowSpd[i] * dt;
     snowPos[i * 3] += Math.sin(clock * 0.5 + i) * 0.2 * dt;
@@ -1571,12 +1565,17 @@ function frame(now) {
   }
   snowGeo.attributes.position.needsUpdate = true;
 
+  for (let i = 0; i < BOKEH; i++) {
+    bokehPos[i * 3 + 1] = bokehBaseY[i] + Math.sin(clock * 0.35 + bokehPhase[i]) * 0.7;
+  }
+  bokehGeo.attributes.position.needsUpdate = true;
+
   bloomPulse *= Math.exp(-2.5 * dt);
   const baseBloom = nailongMode ? 0.22 : 0.52;
   bloom.strength = baseBloom + bloomPulse * 0.55 + (!nailongMode && stage === 3 ? 0.08 : 0);
   pointMat.uniforms.uTime.value = clock;
-  bgStarMat.uniforms.uTime.value = clock;
-  bgStarMat.uniforms.uScale.value = pointMat.uniforms.uScale.value;
+  bokehMat.uniforms.uTime.value = clock;
+  bokehMat.uniforms.uScale.value = pointMat.uniforms.uScale.value;
   composer.render();
 }
 requestAnimationFrame(frame);
