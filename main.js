@@ -17,7 +17,7 @@ renderer.setSize(innerWidth, innerHeight);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x040b18, 0.011);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 450);
-const LOOK_AT = new THREE.Vector3(0, 5.7, 0);
+const LOOK_AT = new THREE.Vector3(0, 7.6, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -28,18 +28,18 @@ composer.addPass(new OutputPass());
 // ============================================================
 //  粒子分组：树身(树干+12层立体松枝+霜雪梢) / 装饰(110颗宝石彩球+双股鎏金彩带+绯红丝带+微光灯串) / 璀璨立体五角星
 // ============================================================
-const H = 12.6;        // 宏伟树高
-const R = 5.4;         // 饱满底部半径
-const N_TREE = IS_MOBILE ? 22000 : 70000;
-const N_BALLS = IS_MOBILE ? 2400 : 6600;
-const N_GARLAND = IS_MOBILE ? 2000 : 5400;
-const N_RIBBON = IS_MOBILE ? 1200 : 3200;
-const N_ICICLES = IS_MOBILE ? 900 : 2400;
-const N_LIGHTS = IS_MOBILE ? 1400 : 3800;
-const N_STAR = IS_MOBILE ? 1200 : 3000;
+const H = 14.4;        // 宏伟巨型圣诞树
+const R = 6.3;         // 宽阔饱满底部半径
+const N_TREE = IS_MOBILE ? 30000 : 100000;
+const N_BALLS = IS_MOBILE ? 3000 : 8000;
+const N_GARLAND = IS_MOBILE ? 2400 : 6800;
+const N_RIBBON = IS_MOBILE ? 1400 : 4000;
+const N_ICICLES = IS_MOBILE ? 1100 : 3200;
+const N_LIGHTS = IS_MOBILE ? 1800 : 4800;
+const N_STAR = IS_MOBILE ? 1400 : 3600;
 const N = N_TREE + N_BALLS + N_GARLAND + N_RIBBON + N_ICICLES + N_LIGHTS + N_STAR;
-const MOB_GAIN = IS_MOBILE ? 1.55 : 1.0;
-const MOB_SIZE = IS_MOBILE ? 1.22 : 1.0;
+const MOB_GAIN = IS_MOBILE ? 1.65 : 1.0;
+const MOB_SIZE = IS_MOBILE ? 1.25 : 1.0;
 const G_TREE = 1, G_DECO = 2, G_STAR = 3;   // 组号 == 第几次抓握点亮
 
 const pos = new Float32Array(N * 3);     // 当前位置
@@ -140,26 +140,26 @@ for (let n = 0; n < N_TREE; n++, idx++) {
 
     const isFrost = s > 0.80 && spreadY > 0.03 && Math.random() < 0.20;
     if (isFrost) {
-      const sw = rand(0.26, 0.44);
+      const sw = rand(0.32, 0.52);
       c = [sw * 0.80, sw * 0.92, sw];
-      sz = rand(0.055, 0.09);
+      sz = rand(0.06, 0.095);
     } else {
-      const g = rand(0.075, 0.19) * (0.55 + 0.55 * s) * (1.0 - wf * 0.14);
-      c = [0.008 * g, g * 0.96, 0.10 * g];
-      sz = rand(0.06, 0.105);
+      const g = rand(0.095, 0.23) * (0.58 + 0.52 * s) * (1.0 - wf * 0.12);
+      c = [0.008 * g, g * 0.98, 0.10 * g];
+      sz = rand(0.068, 0.115);
     }
   } else {
-    // 饱满塔形松针内体，让整棵树厚实丰盈无空洞
+    // 饱满塔形松针内体，让整棵树厚实丰盈、轮廓鲜明夺目
     const t = 1 - Math.sqrt(Math.random());
     y = 0.35 + t * (H - 0.35);
     const rMax = treeRadius(y);
-    const rr = rMax * Math.sqrt(rand(0.22, 0.95));
+    const rr = rMax * Math.sqrt(rand(0.20, 0.96));
     const a = Math.random() * Math.PI * 2;
     x = Math.cos(a) * rr; z = Math.sin(a) * rr;
-    y -= (rr / R) * 0.40;
-    const g = rand(0.065, 0.16) * (1.0 - t * 0.18);
-    c = [0.006 * g, g * 0.94, 0.085 * g];
-    sz = rand(0.06, 0.10);
+    y -= (rr / R) * 0.42;
+    const g = rand(0.08, 0.19) * (1.0 - t * 0.15);
+    c = [0.006 * g, g * 0.96, 0.085 * g];
+    sz = rand(0.068, 0.11);
   }
   shape.set([x, y, z], i * 3);
   colShape.set([c[0] * MOB_GAIN, c[1] * MOB_GAIN, c[2] * MOB_GAIN], i * 3);
@@ -174,13 +174,13 @@ const ballColors = [
   [1.0, 0.10, 0.50], [0.12, 0.86, 0.96], [1.0, 0.88, 0.65],
 ];
 const balls = [];
-while (balls.length < 110) {
-  const y = rand(0.75, H - 1.4);
+while (balls.length < 130) {
+  const y = rand(0.8, H - 1.45);
   const a = Math.random() * Math.PI * 2;
   const r = treeRadius(y) * 1.00;
   const p = new THREE.Vector3(Math.cos(a) * r, y - 0.22, Math.sin(a) * r);
-  if (balls.every((b) => b.p.distanceTo(p) > 0.78)) {
-    balls.push({ p, rad: rand(0.15, 0.24), c: ballColors[balls.length % ballColors.length] });
+  if (balls.every((b) => b.p.distanceTo(p) > 0.82)) {
+    balls.push({ p, rad: rand(0.17, 0.27), c: ballColors[balls.length % ballColors.length] });
   }
 }
 for (let n = 0; n < N_BALLS; n++, idx++) {
@@ -192,9 +192,9 @@ for (let n = 0; n < N_BALLS; n++, idx++) {
   const rr = b.rad * Math.cbrt(rand(0.55, 1));
   shape.set([b.p.x + d.x * rr, b.p.y + d.y * rr, b.p.z + d.z * rr], i * 3);
   const hl = Math.max(0, d.y * 0.6 + d.x * 0.4);
-  const k = rand(0.28, 0.50) + hl * 0.22;
+  const k = rand(0.36, 0.62) + hl * 0.24;
   colShape.set([b.c[0] * k, b.c[1] * k, b.c[2] * k], i * 3);
-  sizeShape[i] = rand(0.048, 0.082);
+  sizeShape[i] = rand(0.052, 0.088);
   twinkleShape[i] = hl > 0.65 ? 0.55 : 0.18;
   delay[i] = Math.random() * 0.95;
 }
@@ -208,12 +208,12 @@ for (let n = 0; n < N_GARLAND; n++, idx++) {
   const s = Math.floor(n / 2) / (N_GARLAND / 2);
   const yBase = 0.55 + s * (H - 1.35);
   const a = s * Math.PI * 2 * 7.5 + strand * Math.PI;
-  const sag = -Math.abs(Math.sin(a * 3.0)) * 0.20 * (1 - s * 0.5);
+  const sag = -Math.abs(Math.sin(a * 3.0)) * 0.22 * (1 - s * 0.5);
   const r = treeRadius(yBase) * 1.04 + rand(-0.02, 0.02);
   shape.set([Math.cos(a) * r, yBase + sag + rand(-0.02, 0.02), Math.sin(a) * r], i * 3);
-  const g = rand(0.28, 0.52);
-  colShape.set([1.0 * g, 0.70 * g, 0.08 * g], i * 3);
-  sizeShape[i] = rand(0.045, 0.074);
+  const g = rand(0.36, 0.64);
+  colShape.set([1.0 * g, 0.72 * g, 0.08 * g], i * 3);
+  sizeShape[i] = rand(0.048, 0.078);
   twinkleShape[i] = 0.38;
   delay[i] = s * 1.15;
 }
@@ -224,14 +224,14 @@ for (let n = 0; n < N_RIBBON; n++, idx++) {
   setCloud(i);
   group[i] = G_DECO;
   const s = n / N_RIBBON;
-  const yBase = 0.7 + s * (H - 1.6);
+  const yBase = 0.75 + s * (H - 1.65);
   const a = -s * Math.PI * 2 * 5.5 + 0.8;
-  const sag = -Math.abs(Math.sin(a * 2.5)) * 0.16 * (1 - s * 0.5);
+  const sag = -Math.abs(Math.sin(a * 2.5)) * 0.18 * (1 - s * 0.5);
   const r = treeRadius(yBase) * 1.02 + rand(-0.025, 0.025);
   shape.set([Math.cos(a) * r, yBase + sag + rand(-0.03, 0.03), Math.sin(a) * r], i * 3);
-  const g = rand(0.32, 0.56);
-  colShape.set([0.96 * g, 0.08 * g, 0.12 * g], i * 3);
-  sizeShape[i] = rand(0.045, 0.072);
+  const g = rand(0.40, 0.68);
+  colShape.set([0.98 * g, 0.08 * g, 0.12 * g], i * 3);
+  sizeShape[i] = rand(0.048, 0.076);
   twinkleShape[i] = 0.22;
   delay[i] = s * 1.2;
 }
@@ -445,8 +445,9 @@ const bgPlaneMat = new THREE.ShaderMaterial({
       vec2 sampleUv = clamp(vec2(uv.x + ripple, uv.y), vec2(0.002), vec2(0.998));
       vec3 col = texture2D(uTex, sampleUv).rgb;
 
-      // 略微压暗成电影级暗夜氛围，衬托前景发光圣诞树
-      col *= 0.84;
+      // 略微压暗成深邃电影暗夜氛围，同时中央微微暗角聚光，让前景巨型发光圣诞树更加突出夺目
+      float centerDark = 1.0 - 0.18 * exp(-dot((vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3), (vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3)));
+      col *= 0.74 * centerDark;
 
       // 上半部天空极光 + 湖面极光倒影柔和呼吸光感
       float auroraMask = smoothstep(0.06, 0.32, col.g - col.r * 0.55);
@@ -691,7 +692,7 @@ function spawnFireworkWave() {
   // 紧贴当前视角圣诞树左右两侧开阔夜空放 1 波（3 束圣诞造型烟花），绝不与树身和星星重叠
   const backX = -Math.sin(theta), backZ = -Math.cos(theta);
   const rightX = Math.cos(theta), rightZ = -Math.sin(theta);
-  const slots = [-9.4, 9.4, -7.8, 7.8];
+  const slots = [-10.8, 10.8, -9.2, 9.2];
   const baseSide = Math.random() < 0.5 ? -1 : 1;
   for (let k = 0; k < 3; k++) {
     const side = (k % 2 === 0) ? baseSide : -baseSide;
@@ -700,7 +701,7 @@ function spawnFireworkWave() {
     const depth = rand(8, 14);
     const sx = backX * depth + rightX * spread;
     const sz = backZ * depth + rightZ * spread;
-    const targetY = rand(12.2, 17.5);
+    const targetY = rand(13.8, 18.8);
     const pal = FW_PALETTES[(Math.random() * FW_PALETTES.length) | 0];
     const shapeType = (fwShapeIdx++) % 3;
     rockets.push({
@@ -1254,7 +1255,7 @@ function grab() {
 // ============================================================
 const theta = 0;          // 镜头视角保持正中固定不变
 let treeOmega = 0;        // 圣诞树自转额外角速度（由挥手/鼠标拖拽驱动）
-let camR = 24.5, camY = 7.4;
+let camR = 25.4, camY = 8.4;
 
 // 鼠标兜底：点击=抓握，拖动=转动圣诞树（奶龙笑满 10 秒前全部失效，满 10 秒后点击/空格可重回圣诞树）
 let dragging = false, dragMoved = 0, lastX = 0;
@@ -1381,13 +1382,13 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   skyUniforms.uAspect.value = camera.aspect;
-  // 竖屏手机自动拉远镜头，完整框住大圣诞树与两侧烟花；横屏桌面保持原距离
+  // 竖屏手机自动拉远镜头，完整框住巨型圣诞树与两侧烟花；横屏桌面保持震撼近景比例且给顶部标题留白
   if (camera.aspect < 1) {
-    camR = Math.min(44, 24.5 / Math.max(camera.aspect, 0.56));
-    camY = 8.4;
+    camR = Math.min(48, 26.5 / Math.max(camera.aspect, 0.56));
+    camY = 9.2;
   } else {
-    camR = 24.5;
-    camY = 7.4;
+    camR = 25.4;
+    camY = 8.4;
   }
   pointMat.uniforms.uScale.value = (innerHeight * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
 }
