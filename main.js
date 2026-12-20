@@ -586,7 +586,7 @@ const glowDiscMat = { uniforms: { uGlow: { value: 0 } } };
 // ============================================================
 //  背后大型绚丽烟花系统（大火花头 + 持续长尾流火 + 双层菊花绽放）
 // ============================================================
-const MAX_FW = IS_MOBILE ? 6500 : 14000;
+const MAX_FW = IS_MOBILE ? 12000 : 32000;
 const fwPos = new Float32Array(MAX_FW * 3).fill(9999);
 const fwVel = new Float32Array(MAX_FW * 3);
 const fwCol = new Float32Array(MAX_FW * 3);
@@ -611,10 +611,11 @@ fwPoints.frustumCulled = false;
 scene.add(fwPoints);
 
 const FW_PALETTES = [
-  [[0.76, 0.16, 0.18], [0.80, 0.62, 0.22]], // 经典圣诞红 + 暖香槟金
-  [[0.16, 0.64, 0.32], [0.80, 0.64, 0.24]], // 松针翠绿 + 暖金
-  [[0.36, 0.66, 0.86], [0.72, 0.78, 0.86]], // 冰雪冰蓝 + 霜银
-  [[0.80, 0.54, 0.20], [0.74, 0.18, 0.26]], // 暖金姜饼 + 蔓越莓红
+  [[0.82, 0.64, 0.22], [0.85, 0.22, 0.26]], // 鎏金外冠 + 圣诞红蕊
+  [[0.84, 0.22, 0.28], [0.88, 0.74, 0.34]], // 绯红外冠 + 香槟金蕊
+  [[0.26, 0.76, 0.50], [0.88, 0.72, 0.28]], // 极光翠外冠 + 暖金蕊
+  [[0.36, 0.72, 0.92], [0.86, 0.88, 0.95]], // 冰晶蓝外冠 + 银白蕊
+  [[0.86, 0.56, 0.24], [0.85, 0.34, 0.62]], // 暖琥珀金 + 玫瑰粉蕊
 ];
 const rockets = [];
 
@@ -633,70 +634,57 @@ function spawnFwParticle(x, y, z, vx, vy, vz, c, sz, life, isLead = 0) {
   fwTrail[i] = isLead;
 }
 
-function burstFirework(x, y, z, pal, shapeType, rightX, rightZ) {
-  // 柔和圣诞造型烟花：0=六瓣雪花 ❄️, 1=圣诞五角星 ⭐, 2=红绿圣诞花环 🎄
-  const toWorld = (lx, ly, lz) => [
-    lx * rightX - lz * rightZ,
-    ly,
-    lx * rightZ + lz * rightX,
-  ];
+function burstFirework(x, y, z, pal, shapeType) {
+  // 高密度真实 3D 大烟花：每朵 350~520 颗主火花 + 持续流火拖尾（柔和不刺眼）
+  const scale = IS_MOBILE ? 0.55 : 1.0;
 
   if (shapeType === 0) {
-    // ---- 六瓣冰晶雪花烟花 ----
-    const snowCol = [[0.42, 0.72, 0.90], [0.76, 0.82, 0.90]];
-    for (let arm = 0; arm < 6; arm++) {
-      const a = (arm / 6) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      for (let k = 1; k <= 14; k++) {
-        const s = (k / 14) * 10.5;
-        const [vx, vy, vz] = toWorld(ca * s, sa * s, rand(-0.6, 0.6));
-        spawnFwParticle(x, y, z, vx, vy, vz, snowCol[k % 2], rand(0.30, 0.48), rand(1.6, 2.3), k === 14 ? 1 : 0);
-        // 两侧结晶分叉
-        if (k === 6 || k === 10) {
-          for (const side of [-1, 1]) {
-            const ba = a + side * 0.65;
-            for (let b = 1; b <= 4; b++) {
-              const bs = b * 0.95;
-              const [bvx, bvy, bvz] = toWorld(ca * s + Math.cos(ba) * bs, sa * s + Math.sin(ba) * bs, rand(-0.5, 0.5));
-              spawnFwParticle(x, y, z, bvx, bvy, bvz, snowCol[1], rand(0.24, 0.38), rand(1.5, 2.1), 0);
-            }
-          }
-        }
-      }
+    // ---- 0: 双层大菊花烟花（外层饱满球面 + 内层撞色花蕊） ----
+    const outerN = Math.round(340 * scale);
+    for (let n = 0; n < outerN; n++) {
+      const u = Math.random(), v = Math.random();
+      const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
+      const spd = rand(8.0, 12.2);
+      const dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+      spawnFwParticle(x, y, z, dx * spd, dy * spd, dz * spd, pal[0], rand(0.18, 0.32), rand(1.6, 2.5), n % 2 === 0 ? 1 : 0);
+    }
+    const innerN = Math.round(150 * scale);
+    for (let n = 0; n < innerN; n++) {
+      const u = Math.random(), v = Math.random();
+      const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
+      const spd = rand(3.2, 6.2);
+      const dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+      spawnFwParticle(x, y, z, dx * spd, dy * spd, dz * spd, pal[1], rand(0.15, 0.26), rand(1.2, 1.9), 0);
     }
   } else if (shapeType === 1) {
-    // ---- 暖金圣诞五角星烟花 ----
-    const pts = [];
-    for (let k = 0; k < 10; k++) {
-      const a = Math.PI / 2 + (k * Math.PI) / 5;
-      const r = k % 2 === 0 ? 10.8 : 4.6;
-      pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    // ---- 1: 璀璨牡丹双环烟花（致密 3D 花球 + 倾斜鎏金光环） ----
+    const coreN = Math.round(300 * scale);
+    for (let n = 0; n < coreN; n++) {
+      const u = Math.random(), v = Math.random();
+      const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
+      const spd = rand(5.5, 10.5);
+      const dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+      spawnFwParticle(x, y, z, dx * spd, dy * spd, dz * spd, pal[n % 2], rand(0.16, 0.28), rand(1.5, 2.3), n % 3 === 0 ? 1 : 0);
     }
-    for (let seg = 0; seg < 10; seg++) {
-      const p0 = pts[seg], p1 = pts[(seg + 1) % 10];
-      for (let k = 0; k < 12; k++) {
-        const t = k / 12;
-        const lx = p0[0] + (p1[0] - p0[0]) * t;
-        const ly = p0[1] + (p1[1] - p0[1]) * t;
-        const [vx, vy, vz] = toWorld(lx, ly, rand(-0.7, 0.7));
-        spawnFwParticle(x, y, z, vx, vy, vz, pal[k % 2], rand(0.34, 0.54), rand(1.6, 2.3), k % 4 === 0 ? 1 : 0);
-      }
-    }
-    // 中心柔和金蕊
-    for (let n = 0; n < 36; n++) {
-      const a = (n / 36) * Math.PI * 2, s = rand(1.5, 3.8);
-      const [vx, vy, vz] = toWorld(Math.cos(a) * s, Math.sin(a) * s, rand(-1.2, 1.2));
-      spawnFwParticle(x, y, z, vx, vy, vz, [0.80, 0.66, 0.28], rand(0.26, 0.42), rand(1.2, 1.7), 0);
+    const ringN = Math.round(150 * scale);
+    const tilt = rand(-0.6, 0.6);
+    const ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (let n = 0; n < ringN; n++) {
+      const a = (n / ringN) * Math.PI * 2 + rand(-0.04, 0.04);
+      const spd = rand(10.0, 12.0);
+      const lx = Math.cos(a) * spd, ly = rand(-0.4, 0.4), lz = Math.sin(a) * spd;
+      spawnFwParticle(x, y, z, lx, ly * ct - lz * st, ly * st + lz * ct, [0.88, 0.74, 0.30], rand(0.18, 0.30), rand(1.5, 2.2), n % 2 === 0 ? 1 : 0);
     }
   } else {
-    // ---- 圣诞红绿冬青花环烟花 ----
-    for (let n = 0; n < 110; n++) {
-      const a = (n / 110) * Math.PI * 2;
-      const r = rand(7.6, 9.8);
-      const [vx, vy, vz] = toWorld(Math.cos(a) * r, Math.sin(a) * r, rand(-0.9, 0.9));
-      const isBerry = n % 7 === 0;
-      const c = isBerry ? [0.82, 0.16, 0.18] : (n % 5 === 0 ? [0.80, 0.64, 0.24] : [0.16, 0.64, 0.30]);
-      spawnFwParticle(x, y, z, vx, vy, vz, c, isBerry ? 0.56 : rand(0.32, 0.48), rand(1.6, 2.3), isBerry ? 1 : 0);
+    // ---- 2: 漫天流金垂柳烟花（细密下垂的金色光丝雨） ----
+    const willowN = Math.round(360 * scale);
+    for (let n = 0; n < willowN; n++) {
+      const u = Math.random(), v = Math.random();
+      const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1);
+      const spd = rand(6.5, 11.8);
+      const dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+      const c = n % 5 === 0 ? pal[1] : [0.86, 0.70, 0.28];
+      spawnFwParticle(x, y, z, dx * spd, dy * spd + 1.2, dz * spd, c, rand(0.16, 0.28), rand(2.0, 3.0), 1);
     }
   }
 }
@@ -1496,7 +1484,7 @@ function frame(now) {
     rk.x += rk.vx * dt; rk.y += rk.vy * dt; rk.z += rk.vz * dt;
     spawnFwParticle(rk.x, rk.y, rk.z, rand(-0.5, 0.5), rand(-1.8, -0.4), rand(-0.5, 0.5), [0.78, 0.66, 0.36], 0.28, 0.32, 0);
     if (rk.y >= rk.targetY) {
-      burstFirework(rk.x, rk.y, rk.z, rk.pal, rk.shapeType, rk.rightX, rk.rightZ);
+      burstFirework(rk.x, rk.y, rk.z, rk.pal, rk.shapeType);
       playFireworkBurst();
       rockets.splice(r, 1);
     }
@@ -1524,16 +1512,16 @@ function frame(now) {
     fwCol[i3 + 2] = fwBaseCol[i3 + 2] * fade;
     fwSize[i] = fwBaseSize[i] * (0.4 + 0.6 * fade);
 
-    // 关键星角与浆果柔和拖尾
-    if (fwTrail[i] === 1 && ratio > 0.28 && Math.random() < 0.38) {
+    // 密集丝滑流火尾迹（营造饱满的漫天垂柳与大菊花拖尾感）
+    if (fwTrail[i] === 1 && ratio > 0.22 && Math.random() < 0.62) {
       spawnFwParticle(
         px, py, pz,
-        fwVel[i3] * 0.1 + rand(-0.3, 0.3),
-        fwVel[i3 + 1] * 0.1 + rand(-0.3, 0.3),
-        fwVel[i3 + 2] * 0.1 + rand(-0.3, 0.3),
-        [fwBaseCol[i3] * 0.65, fwBaseCol[i3 + 1] * 0.65, fwBaseCol[i3 + 2] * 0.65],
-        fwBaseSize[i] * 0.45 * fade,
-        0.32,
+        fwVel[i3] * 0.12 + rand(-0.25, 0.25),
+        fwVel[i3 + 1] * 0.12 + rand(-0.25, 0.25),
+        fwVel[i3 + 2] * 0.12 + rand(-0.25, 0.25),
+        [fwBaseCol[i3] * 0.62, fwBaseCol[i3 + 1] * 0.62, fwBaseCol[i3 + 2] * 0.62],
+        fwBaseSize[i] * 0.65 * fade,
+        0.42,
         0
       );
     }
