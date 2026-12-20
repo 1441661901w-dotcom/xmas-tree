@@ -13,6 +13,8 @@ const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_MOBILE });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x040b18, 0.011);
@@ -21,25 +23,25 @@ const LOOK_AT = new THREE.Vector3(0, 7.6, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.52, 0.45, 0.36);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.46, 0.42, 0.46);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ============================================================
-//  粒子分组：树身(树干+12层立体松枝+霜雪梢) / 装饰(110颗宝石彩球+双股鎏金彩带+绯红丝带+微光灯串) / 璀璨立体五角星
+//  粒子分组：奢华螺旋流光圣诞树（抖音爆火级螺旋丝带架构 + 湖面星河漩涡 + 宝石挂饰 + 钻石星芒）
 // ============================================================
-const H = 14.4;        // 宏伟巨型圣诞树
-const R = 6.3;         // 宽阔饱满底部半径
-const N_TREE = IS_MOBILE ? 30000 : 100000;
-const N_BALLS = IS_MOBILE ? 3000 : 8000;
-const N_GARLAND = IS_MOBILE ? 2400 : 6800;
-const N_RIBBON = IS_MOBILE ? 1400 : 4000;
-const N_ICICLES = IS_MOBILE ? 1100 : 3200;
-const N_LIGHTS = IS_MOBILE ? 1800 : 4800;
-const N_STAR = IS_MOBILE ? 1400 : 3600;
+const H = 13.8;        // 优雅黄金比例树高
+const R = 5.8;         // 底部优雅展开半径
+const N_TREE = IS_MOBILE ? 22000 : 56000;
+const N_BALLS = IS_MOBILE ? 2600 : 6500;
+const N_GARLAND = IS_MOBILE ? 3600 : 9000;
+const N_RIBBON = IS_MOBILE ? 1600 : 4000;
+const N_ICICLES = IS_MOBILE ? 900 : 2400;
+const N_LIGHTS = IS_MOBILE ? 1800 : 4500;
+const N_STAR = IS_MOBILE ? 1500 : 3600;
 const N = N_TREE + N_BALLS + N_GARLAND + N_RIBBON + N_ICICLES + N_LIGHTS + N_STAR;
-const MOB_GAIN = IS_MOBILE ? 1.65 : 1.0;
-const MOB_SIZE = IS_MOBILE ? 1.25 : 1.0;
+const MOB_GAIN = IS_MOBILE ? 1.45 : 1.0;
+const MOB_SIZE = IS_MOBILE ? 1.22 : 1.0;
 const G_TREE = 1, G_DECO = 2, G_STAR = 3;   // 组号 == 第几次抓握点亮
 
 const pos = new Float32Array(N * 3);     // 当前位置
@@ -62,9 +64,11 @@ const actTime = new Float32Array(N).fill(Infinity);
 const rand = (a, b) => a + Math.random() * (b - a);
 const treeRadius = (y) => {
   const t = THREE.MathUtils.clamp(y / H, 0, 1);
-  const tiers = 9;
-  const f = (t * tiers) % 1;                       // 9 层精致锯齿塔形轮廓
-  return R * Math.pow(1 - t, 0.92) * (0.64 + 0.36 * (1 - f)) + 0.06;
+  // 优雅的微凹曲线塔形（底部微展、中上收束修长，最具高级感）
+  const baseCurve = R * Math.pow(1 - t, 1.08);
+  const tiers = 8;
+  const f = (t * tiers) % 1;
+  return baseCurve * (0.76 + 0.24 * (1 - f)) + 0.05;
 };
 
 const cloudPalette = [
@@ -92,95 +96,105 @@ function setCloud(i) {
 }
 
 let idx = 0;
-// ---- 树身：7 万颗柔光星尘粒子（饱满内体 + 12 层立体辐射松枝 + 枝梢霜雪 + 树底星尘雪环） ----
-const N_TRUNK = Math.round(N_TREE * 0.032);
-const N_BASE_RING = Math.round(N_TREE * 0.026);
-const N_BOUGHS = Math.round(N_TREE * 0.54);
-const WHORLS = 12;
+// ---- 树身：流光螺旋丝带骨架 + 祖母绿星尘枝叶 + 湖面璀璨星河漩涡底座 ----
+const N_SPIRAL_CORE = Math.round(N_TREE * 0.48); // 优雅的多股螺旋流光主干
+const N_FOLIAGE = Math.round(N_TREE * 0.38);     // 精致层次祖母绿星尘枝叶
+const N_GALAXY_BASE = N_TREE - N_SPIRAL_CORE - N_FOLIAGE; // 树底冰湖上的螺旋星河光环
+
 for (let n = 0; n < N_TREE; n++, idx++) {
   const i = idx;
   setCloud(i);
   group[i] = G_TREE;
-  let x, y, z, c, sz;
-  if (n < N_TRUNK) {               // 粗壮暖棕树干（底部微扩根部）
-    const hf = Math.random();
-    const a = Math.random() * Math.PI * 2;
-    const rr = (0.66 - hf * 0.22) * Math.sqrt(rand(0.35, 1.0));
-    x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = -1.25 + hf * 2.15;
-    const b = rand(0.75, 1.15);
-    c = [0.23 * b, 0.105 * b, 0.028 * b];
-    sz = rand(0.075, 0.115);
-  } else if (n < N_TRUNK + N_BASE_RING) { // 树底雪地上的柔和星尘雪环
-    const a = Math.random() * Math.PI * 2;
-    const rr = R * rand(0.65, 1.25);
-    x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = -1.22 + rand(-0.06, 0.14);
-    const sw = rand(0.16, 0.36) * (1.0 - (rr - R * 0.65) / (R * 0.7));
-    c = [sw * 0.9, sw * 0.85, sw * 0.65];
-    sz = rand(0.055, 0.095);
-  } else if (n < N_TRUNK + N_BASE_RING + N_BOUGHS) {
-    // 12 层辐射立体松枝与侧枝松针（赋予极精细的枝条轮廓与层次感）
-    const uTier = 1 - Math.pow(Math.random(), 0.64);
-    const whorl = Math.min(WHORLS - 1, Math.floor(uTier * WHORLS));
-    const wf = whorl / (WHORLS - 1);
-    const baseY = 0.55 + wf * (H - 0.95);
-    const branches = Math.max(6, Math.round(16 - wf * 9));
-    const bIdx = Math.floor(Math.random() * branches);
-    const bAngle = (bIdx / branches) * Math.PI * 2 + whorl * 0.62 + rand(-0.07, 0.07);
-    const bLen = R * Math.pow(1 - wf * 0.90, 0.92) * rand(0.88, 1.08);
-    const s = Math.pow(Math.random(), 0.70);
-    const dist = s * bLen;
-    const droop = -s * s * (0.78 * (1 - wf * 0.55)) + Math.sin(s * Math.PI) * 0.24;
-    const twigSide = (Math.random() < 0.5 ? -1 : 1) * rand(0.03, 0.62) * (0.25 + 0.75 * s) * (1 - wf * 0.55);
-    const spreadY = rand(-0.22, 0.22) * (0.4 + 0.6 * (1 - s));
-    const ca = Math.cos(bAngle), sa = Math.sin(bAngle);
-    const rx = dist + Math.abs(twigSide) * 0.32;
-    x = ca * rx - sa * twigSide + rand(-0.06, 0.06);
-    z = sa * rx + ca * twigSide + rand(-0.06, 0.06);
-    y = baseY + droop + spreadY;
+  let x, y, z, c, sz, tw = 0.20;
 
-    const isFrost = s > 0.80 && spreadY > 0.03 && Math.random() < 0.20;
-    if (isFrost) {
-      const sw = rand(0.32, 0.52);
-      c = [sw * 0.80, sw * 0.92, sw];
-      sz = rand(0.06, 0.095);
+  if (n < N_SPIRAL_CORE) {
+    // 6 股错落优雅的螺旋星尘光带：按圆周面积均匀分布，顶部绝不堆叠发白
+    const strand = n % 6;
+    const t = 1 - Math.pow(Math.random(), 0.58);   // 底部宽处粒子多、顶部尖处粒子精炼
+    y = 0.2 + t * (H - 0.2);
+    const rMain = treeRadius(y);
+    const turns = 4.6;
+    const angle = t * Math.PI * 2 * turns + (strand / 6) * Math.PI * 2;
+    const ribbonW = (Math.random() - 0.5) * (0.48 * (1 - t * 0.65));
+    const radialOff = (Math.random() - 0.5) * (0.45 * (1 - t * 0.55));
+    const rr = Math.max(0.04, rMain + radialOff);
+    x = Math.cos(angle) * rr;
+    z = Math.sin(angle) * rr;
+    y += ribbonW;
+
+    const topDim = 1.0 - 0.52 * t;                // 顶部自动控光，丝带条理从底到顶根根清晰
+    if (strand % 3 === 0) {
+      const g = rand(0.18, 0.38) * topDim;
+      c = [1.0 * g, 0.74 * g, 0.16 * g];          // 香槟暖金流光
+      sz = rand(0.058, 0.105);
+      tw = 0.42;
     } else {
-      const g = rand(0.095, 0.23) * (0.58 + 0.52 * s) * (1.0 - wf * 0.12);
-      c = [0.008 * g, g * 0.98, 0.10 * g];
-      sz = rand(0.068, 0.115);
+      const g = rand(0.14, 0.34) * topDim;
+      c = [0.02 * g, 0.96 * g, 0.32 * g];         // 剔透祖母绿光带
+      sz = rand(0.06, 0.11);
+      tw = 0.20;
+    }
+  } else if (n < N_SPIRAL_CORE + N_FOLIAGE) {
+    // 轻盈通透的 8 层星尘松枝填充，让树形饱满立体又不闷糊
+    const t = 1 - Math.sqrt(Math.random());
+    y = 0.25 + t * (H - 0.3);
+    const rMax = treeRadius(y);
+    const rr = rMax * Math.pow(Math.random(), 0.45);
+    const a = Math.random() * Math.PI * 2;
+    x = Math.cos(a) * rr;
+    z = Math.sin(a) * rr;
+    y -= (rr / R) * 0.32;
+
+    const edge = rr / (rMax + 0.001);
+    const topDim = 1.0 - 0.48 * t;
+    if (edge > 0.88 && Math.random() < 0.20) {
+      const sw = rand(0.24, 0.44) * topDim;
+      c = [sw * 0.84, sw * 0.94, sw];
+      sz = rand(0.05, 0.088);
+      tw = 0.60;
+    } else {
+      const g = rand(0.065, 0.16) * (0.5 + 0.6 * edge) * topDim;
+      c = [0.015 * g, 0.90 * g, 0.28 * g];
+      sz = rand(0.058, 0.10);
+      tw = 0.15;
     }
   } else {
-    // 饱满塔形松针内体，让整棵树厚实丰盈、轮廓鲜明夺目
-    const t = 1 - Math.sqrt(Math.random());
-    y = 0.35 + t * (H - 0.35);
-    const rMax = treeRadius(y);
-    const rr = rMax * Math.sqrt(rand(0.20, 0.96));
-    const a = Math.random() * Math.PI * 2;
-    x = Math.cos(a) * rr; z = Math.sin(a) * rr;
-    y -= (rr / R) * 0.42;
-    const g = rand(0.08, 0.19) * (1.0 - t * 0.15);
-    c = [0.006 * g, g * 0.96, 0.085 * g];
-    sz = rand(0.068, 0.11);
+    // 树底冰湖上的璀璨螺旋星河漩涡光环（取代笨重树干，极具高级艺术感）
+    const arm = n % 4;
+    const s = Math.pow(Math.random(), 0.72);
+    const rr = 0.4 + s * (R * 1.48);
+    const a = s * Math.PI * 3.4 + (arm / 4) * Math.PI * 2 + rand(-0.22, 0.22);
+    x = Math.cos(a) * rr;
+    z = Math.sin(a) * rr;
+    y = -1.18 + Math.exp(-rr * 0.35) * 0.55 + rand(-0.08, 0.08);
+    const fade = Math.pow(1 - s, 0.75);
+    const isGold = arm % 2 === 0;
+    const g = rand(0.22, 0.52) * fade;
+    c = isGold ? [1.0 * g, 0.80 * g, 0.30 * g] : [0.35 * g, 0.85 * g, 1.0 * g];
+    sz = rand(0.055, 0.115);
+    tw = 0.55;
   }
+
   shape.set([x, y, z], i * 3);
   colShape.set([c[0] * MOB_GAIN, c[1] * MOB_GAIN, c[2] * MOB_GAIN], i * 3);
   sizeShape[i] = sz * MOB_SIZE;
-  twinkleShape[i] = 0.10;
-  delay[i] = (y + 1.25) / (H + 1.25) * 1.05 + Math.random() * 0.35;
+  twinkleShape[i] = tw;
+  delay[i] = (y + 1.25) / (H + 1.25) * 1.1 + Math.random() * 0.3;
 }
 
-// ---- 彩球（110 颗高饱和宝石色精致小彩球，带柔和珠光高光） ----
+// ---- 彩球（100 颗璀璨宝石级发光挂球：红宝石 / 香槟金 / 钻石白 / 蓝宝石） ----
 const ballColors = [
-  [1.0, 0.05, 0.07], [1.0, 0.68, 0.06], [0.08, 0.42, 1.0],
-  [1.0, 0.10, 0.50], [0.12, 0.86, 0.96], [1.0, 0.88, 0.65],
+  [1.0, 0.12, 0.20], [1.0, 0.78, 0.22], [1.0, 0.94, 0.78],
+  [0.25, 0.72, 1.0], [1.0, 0.22, 0.58],
 ];
 const balls = [];
-while (balls.length < 130) {
-  const y = rand(0.8, H - 1.45);
+while (balls.length < 100) {
+  const y = rand(0.75, H - 1.35);
   const a = Math.random() * Math.PI * 2;
-  const r = treeRadius(y) * 1.00;
-  const p = new THREE.Vector3(Math.cos(a) * r, y - 0.22, Math.sin(a) * r);
-  if (balls.every((b) => b.p.distanceTo(p) > 0.82)) {
-    balls.push({ p, rad: rand(0.17, 0.27), c: ballColors[balls.length % ballColors.length] });
+  const r = treeRadius(y) * 1.02;
+  const p = new THREE.Vector3(Math.cos(a) * r, y - 0.15, Math.sin(a) * r);
+  if (balls.every((b) => b.p.distanceTo(p) > 0.86)) {
+    balls.push({ p, rad: rand(0.16, 0.25), c: ballColors[balls.length % ballColors.length] });
   }
 }
 for (let n = 0; n < N_BALLS; n++, idx++) {
@@ -189,50 +203,53 @@ for (let n = 0; n < N_BALLS; n++, idx++) {
   group[i] = G_DECO;
   const b = balls[n % balls.length];
   const d = new THREE.Vector3().randomDirection();
-  const rr = b.rad * Math.cbrt(rand(0.55, 1));
+  const rr = b.rad * Math.cbrt(rand(0.45, 1));
   shape.set([b.p.x + d.x * rr, b.p.y + d.y * rr, b.p.z + d.z * rr], i * 3);
-  const hl = Math.max(0, d.y * 0.6 + d.x * 0.4);
-  const k = rand(0.36, 0.62) + hl * 0.24;
+  const hl = Math.max(0, d.y * 0.65 + d.x * 0.35);
+  const k = (rand(0.35, 0.60) + hl * 0.32) * MOB_GAIN;
   colShape.set([b.c[0] * k, b.c[1] * k, b.c[2] * k], i * 3);
-  sizeShape[i] = rand(0.052, 0.088);
-  twinkleShape[i] = hl > 0.65 ? 0.55 : 0.18;
+  sizeShape[i] = rand(0.055, 0.095) * MOB_SIZE;
+  twinkleShape[i] = hl > 0.6 ? 0.75 : 0.20;
   delay[i] = Math.random() * 0.95;
 }
 
-// ---- 双股纤细鎏金垂坠彩带 ----
+// ---- 标志性外环流金星河丝带（抖音爆火款核心视觉：宽阔、璀璨、如银河缠绕树外！） ----
 for (let n = 0; n < N_GARLAND; n++, idx++) {
   const i = idx;
   setCloud(i);
   group[i] = G_DECO;
   const strand = n % 2;
-  const s = Math.floor(n / 2) / (N_GARLAND / 2);
-  const yBase = 0.55 + s * (H - 1.35);
-  const a = s * Math.PI * 2 * 7.5 + strand * Math.PI;
-  const sag = -Math.abs(Math.sin(a * 3.0)) * 0.22 * (1 - s * 0.5);
-  const r = treeRadius(yBase) * 1.04 + rand(-0.02, 0.02);
-  shape.set([Math.cos(a) * r, yBase + sag + rand(-0.02, 0.02), Math.sin(a) * r], i * 3);
-  const g = rand(0.36, 0.64);
-  colShape.set([1.0 * g, 0.72 * g, 0.08 * g], i * 3);
-  sizeShape[i] = rand(0.048, 0.078);
-  twinkleShape[i] = 0.38;
-  delay[i] = s * 1.15;
+  const s = 1 - Math.pow(1 - Math.floor(n / 2) / (N_GARLAND / 2), 0.72);
+  const yBase = 0.25 + s * (H - 0.85);
+  const turns = 5.2;
+  const a = s * Math.PI * 2 * turns + strand * Math.PI;
+  // 外环丝带漂浮在树轮廓外一点，形成立体悬浮流光银河感
+  const r = treeRadius(yBase) * 1.11 + (Math.random() - 0.5) * 0.24 * (1 - s * 0.55);
+  const yOff = (Math.random() - 0.5) * 0.20 * (1 - s * 0.5);
+  shape.set([Math.cos(a) * r, yBase + yOff, Math.sin(a) * r], i * 3);
+  const isSpark = n % 11 === 0;
+  const topDim = 1.0 - 0.55 * s;
+  const g = (isSpark ? rand(0.55, 0.85) : rand(0.24, 0.48)) * topDim * MOB_GAIN;
+  colShape.set(isSpark ? [1.0 * g, 0.95 * g, 0.76 * g] : [1.0 * g, 0.72 * g, 0.14 * g], i * 3);
+  sizeShape[i] = (isSpark ? rand(0.095, 0.15) : rand(0.05, 0.085)) * MOB_SIZE;
+  twinkleShape[i] = isSpark ? 0.95 : 0.45;
+  delay[i] = s * 1.25;
 }
 
-// ---- 绯红丝绒缎带（在双股金丝间反向缠绕，增添浓郁圣诞华丽感） ----
+// ---- 绯红鎏金丝带（反向优雅缠绕，红金交映节日氛围拉满） ----
 for (let n = 0; n < N_RIBBON; n++, idx++) {
   const i = idx;
   setCloud(i);
   group[i] = G_DECO;
   const s = n / N_RIBBON;
-  const yBase = 0.75 + s * (H - 1.65);
-  const a = -s * Math.PI * 2 * 5.5 + 0.8;
-  const sag = -Math.abs(Math.sin(a * 2.5)) * 0.18 * (1 - s * 0.5);
-  const r = treeRadius(yBase) * 1.02 + rand(-0.025, 0.025);
-  shape.set([Math.cos(a) * r, yBase + sag + rand(-0.03, 0.03), Math.sin(a) * r], i * 3);
-  const g = rand(0.40, 0.68);
-  colShape.set([0.98 * g, 0.08 * g, 0.12 * g], i * 3);
-  sizeShape[i] = rand(0.048, 0.076);
-  twinkleShape[i] = 0.22;
+  const yBase = 0.6 + s * (H - 1.4);
+  const a = -s * Math.PI * 2 * 4.5 + 0.7;
+  const r = treeRadius(yBase) * 1.06 + (Math.random() - 0.5) * 0.16;
+  shape.set([Math.cos(a) * r, yBase + (Math.random() - 0.5) * 0.14, Math.sin(a) * r], i * 3);
+  const g = rand(0.40, 0.72) * MOB_GAIN;
+  colShape.set([1.0 * g, 0.12 * g, 0.20 * g], i * 3);
+  sizeShape[i] = rand(0.052, 0.088) * MOB_SIZE;
+  twinkleShape[i] = 0.35;
   delay[i] = s * 1.2;
 }
 
@@ -1582,8 +1599,8 @@ function frame(now) {
   bokehGeo.attributes.position.needsUpdate = true;
 
   bloomPulse *= Math.exp(-2.5 * dt);
-  const baseBloom = nailongMode ? 0.22 : 0.52;
-  bloom.strength = baseBloom + bloomPulse * 0.55 + (!nailongMode && stage === 3 ? 0.08 : 0);
+  const baseBloom = nailongMode ? 0.22 : 0.46;
+  bloom.strength = baseBloom + bloomPulse * 0.45 + (!nailongMode && stage === 3 ? 0.06 : 0);
   pointMat.uniforms.uTime.value = clock;
   bokehMat.uniforms.uTime.value = clock;
   bokehMat.uniforms.uScale.value = pointMat.uniforms.uScale.value;
