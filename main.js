@@ -399,65 +399,69 @@ points.frustumCulled = false;
 scene.add(points);
 
 // ============================================================
-//  电影级 360° 无畸变南极冰川极光全景背景 + 树底雪地暖光 + 电影景深光斑(Bokeh)
+//  电影级固定视角背景：远处冰山 + 天上极光 + 地面镜面冰湖（零拉伸、零镜像接缝、带动态水波与极光呼吸）
 // ============================================================
 const antTex = new THREE.TextureLoader().load('./assets/antarctica_bg.jpg');
-antTex.wrapS = THREE.MirroredRepeatWrapping;
-antTex.wrapT = THREE.ClampToEdgeWrapping;
 antTex.colorSpace = THREE.SRGBColorSpace;
 
-const skyUniforms = { uTex: { value: antTex }, uTime: { value: 0 } };
-// 用无畸变大圆柱环绕（3 次镜像平铺 ≈ 原生 16:9 比例，地平线笔直、冰川与雪原 0 拉伸！）
-const bgCylGeo = new THREE.CylinderGeometry(180, 180, 210, 96, 1, true);
-const bgCylMat = new THREE.ShaderMaterial({
+const skyUniforms = {
+  uTex: { value: antTex },
+  uTime: { value: 0 },
+  uAspect: { value: innerWidth / innerHeight },
+  uImgAspect: { value: 16 / 9 },
+};
+// 固定在镜头正后方的全屏自适应背景板（始终按 cover 等比铺满，横屏竖屏均无任何变形或接缝）
+const bgPlaneMat = new THREE.ShaderMaterial({
   uniforms: skyUniforms,
-  side: THREE.BackSide,
   depthWrite: false,
+  depthTest: false,
   fog: false,
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() {
       vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      gl_Position = vec4(position.xy, 0.9999, 1.0);
     }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D uTex;
     uniform float uTime;
+    uniform float uAspect;
+    uniform float uImgAspect;
     varying vec2 vUv;
     void main() {
-      // 将图片正中央（冰川左右分列、中间开阔雪原、上方翠绿丝绸极光）精准对准默认镜头正后方
-      float u = vUv.x * 3.0;
-      float v = clamp(vUv.y, 0.005, 0.995);
-      vec3 col = texture2D(uTex, vec2(u, v)).rgb;
+      // 等比 cover 裁切，保持冰山、极光与湖面 100% 原始比例零畸变
+      vec2 uv = vUv;
+      if (uAspect > uImgAspect) {
+        float s = uImgAspect / uAspect;
+        uv.y = (uv.y - 0.5) * s + 0.5;
+      } else {
+        float s = uAspect / uImgAspect;
+        uv.x = (uv.x - 0.5) * s + 0.5;
+      }
 
-      // 略微压暗成电影级暗夜南极氛围，衬托前景发光圣诞树
-      col *= 0.82;
-      // 极光区域（上半天空的翠绿/青紫光带）柔和流动呼吸感
-      float auroraMask = smoothstep(0.50, 0.78, v) * smoothstep(0.08, 0.35, col.g - col.r * 0.6);
-      float breath = 1.0 + 0.18 * sin(uTime * 0.65 + vUv.x * 18.0) * auroraMask;
+      // 下半部湖面：叠加极其细腻的实时横向微风涟漪，让冰湖倒影活起来
+      float waterMask = smoothstep(0.49, 0.36, uv.y);
+      float ripple = sin(uv.y * 140.0 - uTime * 2.1 + sin(uv.x * 18.0 + uTime * 0.7) * 1.4) * 0.0014 * waterMask;
+      vec2 sampleUv = clamp(vec2(uv.x + ripple, uv.y), vec2(0.002), vec2(0.998));
+      vec3 col = texture2D(uTex, sampleUv).rgb;
+
+      // 略微压暗成电影级暗夜氛围，衬托前景发光圣诞树
+      col *= 0.84;
+
+      // 上半部天空极光 + 湖面极光倒影柔和呼吸光感
+      float auroraMask = smoothstep(0.06, 0.32, col.g - col.r * 0.55);
+      float breath = 1.0 + 0.16 * sin(uTime * 0.7 + uv.x * 6.5) * auroraMask;
       col *= breath;
 
       gl_FragColor = vec4(col, 1.0);
     }`,
 });
-const bgCyl = new THREE.Mesh(bgCylGeo, bgCylMat);
-bgCyl.position.y = 4.5;
-// 旋转圆柱，让冰川左右对称框景、极光居中，镜像接缝完全移出默认视野
-bgCyl.rotation.y = Math.PI / 2 + 0.42;
-scene.add(bgCyl);
+const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgPlaneMat);
+bgQuad.frustumCulled = false;
+bgQuad.renderOrder = -1000;
+scene.add(bgQuad);
 
-// 顶部与底部纯色封顶，防止极端角度露出黑缝
-const capGeo = new THREE.CircleGeometry(182, 48);
-const topCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0x050e1c, side: THREE.BackSide, fog: false, depthWrite: false }));
-topCap.rotation.x = Math.PI / 2;
-topCap.position.y = 109;
-scene.add(topCap);
-const botCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0x0b1626, side: THREE.FrontSide, fog: false, depthWrite: false }));
-botCap.rotation.x = -Math.PI / 2;
-botCap.position.y = -112;
-scene.add(botCap);
-
-// ---- 树底透明雪地暖金倒影光晕（柔和照亮真实南极雪原） ----
+// ---- 树底冰湖水波暖金倒影（随微风荡漾，映出圣诞树暖光与翡翠光晕） ----
 const groundUniforms = { uTime: { value: 0 }, uGlow: { value: 0 } };
 const snowGlowGeo = new THREE.CircleGeometry(15, 48);
 snowGlowGeo.rotateX(-Math.PI / 2);
@@ -471,12 +475,16 @@ const snowGlowMat = new THREE.ShaderMaterial({
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
+    uniform float uTime;
     uniform float uGlow;
     varying vec2 vUv;
     void main() {
-      float d = length(vUv - 0.5) * 2.0;
-      float f = pow(max(0.0001, 1.0 - d), 2.5) * step(d, 1.0) * uGlow;
-      gl_FragColor = vec4(vec3(0.32, 0.22, 0.08) * f, f * 0.45);
+      vec2 p = (vUv - 0.5) * 2.0;
+      float d = length(p);
+      float ripple = 0.78 + 0.22 * sin(p.y * 36.0 - uTime * 2.4 + sin(p.x * 12.0) * 1.2);
+      float f = pow(max(0.0001, 1.0 - d), 2.3) * step(d, 1.0) * uGlow * ripple;
+      vec3 reflCol = mix(vec3(0.36, 0.24, 0.08), vec3(0.08, 0.28, 0.18), smoothstep(0.2, 0.85, d));
+      gl_FragColor = vec4(reflCol * f, f * 0.52);
     }`,
 });
 const snowGlow = new THREE.Mesh(snowGlowGeo, snowGlowMat);
@@ -1133,7 +1141,7 @@ const HINTS = [
   '✊ 张开手掌，再握拳 —— 召唤圣诞树',
   '✊ 再抓一次 —— 挂上装饰',
   '✊ 再抓一次 —— 点亮树顶的星星',
-  '🎄 圣诞快乐！挥手转动视角 · 再抓一次放烟花 🎆',
+  '🎄 圣诞快乐！挥手转动圣诞树 · 再抓一次放烟花 🎆',
 ];
 let bloomPulse = 0;
 
@@ -1234,7 +1242,7 @@ function grab() {
     hintEl.textContent = '💥 圣诞树炸开了……';
     document.getElementById('sub').style.opacity = '0';
     document.getElementById('dots').style.opacity = '0';
-    omega = 0;
+    treeOmega = 0;
     bloomPulse = 1.2;
     flashEl.style.transition = 'none'; flashEl.style.opacity = 1;
     requestAnimationFrame(() => { flashEl.style.transition = 'opacity .9s'; flashEl.style.opacity = 0; });
@@ -1242,18 +1250,20 @@ function grab() {
 }
 
 // ============================================================
-//  视角：绕树旋转（带惯性）
+//  固定视角（冰山/极光/冰湖不动），手势挥动或拖拽只带动圣诞树旋转（带惯性）
 // ============================================================
-let theta = 0, omega = 0;
+const theta = 0;          // 镜头视角保持正中固定不变
+let treeOmega = 0;        // 圣诞树自转额外角速度（由挥手/鼠标拖拽驱动）
 let camR = 24.5, camY = 7.4;
 
-// 鼠标兜底：点击=抓握，拖动=旋转（奶龙笑满 10 秒前全部失效，满 10 秒后点击/空格可重回圣诞树）
+// 鼠标兜底：点击=抓握，拖动=转动圣诞树（奶龙笑满 10 秒前全部失效，满 10 秒后点击/空格可重回圣诞树）
 let dragging = false, dragMoved = 0, lastX = 0;
 canvas.addEventListener('pointerdown', (e) => { if (nailongMode && clock < nailongUnlockAt) return; dragging = true; dragMoved = 0; lastX = e.clientX; });
 addEventListener('pointermove', (e) => {
   if (!dragging || nailongMode) return;
   const dx = e.clientX - lastX; lastX = e.clientX; dragMoved += Math.abs(dx);
-  theta -= dx * 0.006; omega = -dx * 0.006 * 60 * 0.5;
+  points.rotation.y += dx * 0.009;
+  treeOmega = dx * 0.009 * 60 * 0.45;
 });
 addEventListener('pointerup', () => { if (dragging && (!nailongMode || clock >= nailongUnlockAt) && dragMoved < 5) grab(); dragging = false; });
 addEventListener('keydown', (e) => { if (e.code === 'Space' && (!nailongMode || clock >= nailongUnlockAt)) { e.preventDefault(); grab(); } });
@@ -1336,14 +1346,14 @@ function processHands(now) {
     if (armed) { armed = false; grab(); }
   }
 
-  // 挥手：张开手掌时，手掌中心的水平速度带动视角
+  // 挥手：张开手掌时，手掌中心的水平速度只带动圣诞树旋转（视角保持固定不变）
   const palmX = 1 - (lm[0].x + lm[5].x + lm[17].x) / 3;   // 镜像后的屏幕坐标
   if (prevPalmX !== null) {
     const dt = Math.max((now - prevPalmT) / 1000, 1e-3);
     const vx = (palmX - prevPalmX) / dt;
     palmVx = palmVx * 0.6 + vx * 0.4;
-    if (handState === 'open' && Math.abs(palmVx) > 0.25) {
-      omega += (-palmVx * 2.6 - omega) * 0.25;
+    if (!nailongMode && handState === 'open' && Math.abs(palmVx) > 0.25) {
+      treeOmega += (palmVx * 3.2 - treeOmega) * 0.25;
     }
   }
   prevPalmX = palmX; prevPalmT = now;
@@ -1370,6 +1380,7 @@ function resize() {
   composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  skyUniforms.uAspect.value = camera.aspect;
   // 竖屏手机自动拉远镜头，完整框住大圣诞树与两侧烟花；横屏桌面保持原距离
   if (camera.aspect < 1) {
     camR = Math.min(44, 24.5 / Math.max(camera.aspect, 0.56));
@@ -1392,16 +1403,14 @@ function frame(now) {
 
   processHands(now);
 
-  // 视角（进入奶龙炸开后彻底锁死视角，不再受任何挥手或惯性影响）
-  if (!dragging && !nailongMode) theta += omega * dt;
-  omega *= nailongMode ? 0 : Math.exp(-1.6 * dt);
-  if (stage === 0 && Math.abs(omega) < 0.05) theta += 0.04 * dt;   // 漂浮时缓慢自转
-  camera.position.set(Math.sin(theta) * camR, camY, Math.cos(theta) * camR);
+  // 固定视角：始终正对冰山、极光与冰湖中心
+  camera.position.set(0, camY, camR);
   camera.lookAt(LOOK_AT);
 
-  // 圣诞树缓慢自转（奶龙成型后面向观众捧腹大笑晃动，高清奶龙从汇聚的流金粒子中平滑显现）
+  // 圣诞树缓慢自转 + 挥手/拖拽惯性加速旋转（奶龙成型后面向观众捧腹大笑晃动）
   if (nailongMode) {
-    const diffA = Math.atan2(Math.sin(theta - points.rotation.y), Math.cos(theta - points.rotation.y));
+    treeOmega = 0;
+    const diffA = Math.atan2(Math.sin(0 - points.rotation.y), Math.cos(0 - points.rotation.y));
     points.rotation.y += diffA * (1 - Math.exp(-3.5 * dt));
     const bounce = clock >= nailongFormedAt ? Math.abs(Math.sin(clock * 7.8)) * 0.42 : 0;
     points.position.y += (bounce - points.position.y) * (1 - Math.exp(-8 * dt));
@@ -1413,7 +1422,8 @@ function frame(now) {
       nailongPlane.position.y = 5.9 + points.position.y;
     }
   } else {
-    points.rotation.y += (stage > 0 ? 0.16 : 0.04) * dt;
+    if (!dragging) points.rotation.y += (treeOmega + (stage > 0 ? 0.16 : 0.04)) * dt;
+    treeOmega *= Math.exp(-1.6 * dt);
     points.position.y += (0 - points.position.y) * (1 - Math.exp(-5 * dt));
     if (nailongPlane && nailongPlaneMat) {
       nailongPlaneMat.opacity += (0 - nailongPlaneMat.opacity) * (1 - Math.exp(-8 * dt));
