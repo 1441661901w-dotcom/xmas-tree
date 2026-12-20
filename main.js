@@ -576,7 +576,7 @@ const glowDiscMat = { uniforms: { uGlow: { value: 0 } } };
 // ============================================================
 //  背后大型绚丽烟花系统（大火花头 + 持续长尾流火 + 双层菊花绽放）
 // ============================================================
-const MAX_FW = IS_MOBILE ? 12000 : 32000;
+const MAX_FW = IS_MOBILE ? 16000 : 50000;
 const fwPos = new Float32Array(MAX_FW * 3).fill(9999);
 const fwVel = new Float32Array(MAX_FW * 3);
 const fwCol = new Float32Array(MAX_FW * 3);
@@ -684,34 +684,35 @@ let fwShowRemain = 0;   // 烟花秀剩余秒数（每次抓握持续 180 秒 = 
 let fwNextWave = 0;
 
 function spawnFireworkWave() {
-  // 紧贴当前视角圣诞树左右两侧开阔夜空放 1 波（3 束圣诞造型烟花），绝不与树身和星星重叠
+  // 每波在左右两侧夜空密集连发 6 束错落大烟花（左 3 束 + 右 3 束，高低错落，铺满两侧星空且绝不遮挡正中圣诞树）
   const backX = -Math.sin(theta), backZ = -Math.cos(theta);
   const rightX = Math.cos(theta), rightZ = -Math.sin(theta);
-  const slots = [-10.8, 10.8, -9.2, 9.2];
+  const slots = [-9.2, 9.2, -13.5, 13.5, -17.2, 17.2];
+  const waveCount = IS_MOBILE ? 4 : 6;
   const baseSide = Math.random() < 0.5 ? -1 : 1;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < waveCount; k++) {
     const side = (k % 2 === 0) ? baseSide : -baseSide;
-    const baseOff = slots[(fwShapeIdx + k) % slots.length];
-    const spread = side * (Math.abs(baseOff) + rand(0.0, 2.2));
-    const depth = rand(8, 14);
+    const baseOff = slots[k % slots.length];
+    const spread = side * (Math.abs(baseOff) + rand(-1.0, 2.0));
+    const depth = rand(7, 16);
     const sx = backX * depth + rightX * spread;
     const sz = backZ * depth + rightZ * spread;
-    const targetY = rand(13.8, 18.8);
+    const targetY = rand(10.8, 19.2);
     const pal = FW_PALETTES[(Math.random() * FW_PALETTES.length) | 0];
     const shapeType = (fwShapeIdx++) % 3;
     rockets.push({
       x: sx, y: -1.0, z: sz,
-      vx: rand(-0.3, 0.3), vy: (targetY + 1.0) / rand(0.50, 0.72), vz: rand(-0.3, 0.3),
+      vx: rand(-0.4, 0.4), vy: (targetY + 1.0) / rand(0.45, 0.68), vz: rand(-0.4, 0.4),
       targetY, pal, shapeType, rightX, rightZ,
-      delay: k * 0.32,
+      delay: k * 0.16,
     });
   }
 }
 
 function launchFireworks() {
-  // 开启持续 3 分钟（180 秒）的循环圣诞烟花秀，并立刻发射第一波
+  // 开启持续 3 分钟（180 秒）的密集盛大圣诞烟花秀，并立刻发射第一波
   fwShowRemain = 180;
-  fwNextWave = 1.6;
+  fwNextWave = 1.05;
   spawnFireworkWave();
 }
 
@@ -968,10 +969,14 @@ function playRocketWhoosh() {
   src.start(t); src.stop(t + 0.55);
 }
 
-// 烟花绽放：温暖低频闷响 + 细碎星火噼啪
+// 烟花绽放：温暖低频闷响 + 细碎星火噼啪（高频连发时自动节流避免叠音过吵）
+let lastBurstSfx = 0;
 function playFireworkBurst() {
   const ctx = ensureAudio();
   if (!ctx || ctx.state !== 'running' || !noiseBuf) return;
+  const nowMs = performance.now();
+  if (nowMs - lastBurstSfx < 170) return;
+  lastBurstSfx = nowMs;
   const t = ctx.currentTime;
 
   // 1. 柔和低频绽放闷响
@@ -980,7 +985,7 @@ function playFireworkBurst() {
   boom.frequency.setValueAtTime(95, t);
   boom.frequency.exponentialRampToValueAtTime(30, t + 0.35);
   const bg = ctx.createGain();
-  bg.gain.setValueAtTime(0.38, t);
+  bg.gain.setValueAtTime(0.24, t);
   bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
   boom.connect(bg); bg.connect(masterComp);
   boom.start(t); boom.stop(t + 0.44);
@@ -1456,13 +1461,13 @@ function frame(now) {
   glowDiscMat.uniforms.uGlow.value = glowNorm;
   groundUniforms.uGlow.value = glowNorm;
 
-  // 3 分钟持续烟花秀调度（实时跟随当前视角，挥手转视角时新烟花始终绽放在树两侧）
+  // 3 分钟持续密集烟花秀调度
   if (fwShowRemain > 0) {
     fwShowRemain = Math.max(0, fwShowRemain - dt);
     fwNextWave -= dt;
     if (fwNextWave <= 0) {
       spawnFireworkWave();
-      fwNextWave = rand(1.4, 2.1);
+      fwNextWave = rand(0.95, 1.35);
     }
   }
 
