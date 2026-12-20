@@ -952,15 +952,22 @@ function playBell(freq, dur = 1.2, vol = 0.18, delaySec = 0) {
   }
 }
 
-// 抓握阶段切换的梦幻铃音琶音
+// 抓握落叶/星雨滴落的清脆“叮叮叮”铃音串（像树叶一片片飘落点亮圣诞树）
 function playGrabChime(st) {
-  const chords = [
-    [523.25, 659.25, 783.99, 1046.5],         // 1: C major（召唤树）
-    [587.33, 739.99, 880.0, 1174.66],         // 2: D major（挂装饰）
-    [523.25, 659.25, 783.99, 1046.5, 1318.5], // 3: 璀璨亮星和弦
+  const cascades = [
+    // 1: 树叶飘落成树 — 清脆密集的“叮-叮-叮-叮”上行风铃音阶
+    [1046.5, 1174.66, 1318.5, 1567.98, 1318.5, 1567.98, 1760.0, 2093.0, 1567.98, 2093.0],
+    // 2: 装饰滴落挂满树身 — 晶莹跳跃的八音盒星雨“叮叮叮”
+    [1318.5, 1567.98, 1760.0, 2093.0, 1760.0, 2093.0, 2349.32, 2637.02, 2093.0, 2637.02],
+    // 3: 点亮树顶五角星 — 璀璨收尾“叮-叮-叮~”大三和弦
+    [1046.5, 1318.5, 1567.98, 2093.0, 2637.02, 3135.96],
   ];
-  const notes = chords[Math.min(st - 1, chords.length - 1)] || chords[0];
-  notes.forEach((f, idx) => playBell(f, 1.4, 0.16, idx * 0.075));
+  const notes = cascades[Math.min(st - 1, cascades.length - 1)] || cascades[0];
+  notes.forEach((f, idx) => {
+    const gap = st === 3 ? idx * 0.095 : idx * 0.145 + Math.random() * 0.03;
+    const dur = idx === notes.length - 1 ? 2.0 : 0.95;
+    playBell(f, dur, st === 3 ? 0.16 : 0.13, gap);
+  });
 }
 
 // 烟花升空呼啸声
@@ -1193,16 +1200,30 @@ function grab() {
 
   if (stage < 3) {
     stage++;
-    for (let i = 0; i < N; i++) if (group[i] === stage) actTime[i] = clock + delay[i];
+    // 像“掉落树叶”一样：将本阶段粒子放到树冠上方高空，分批摇曳飘落并精准落在树身上
+    for (let i = 0; i < N; i++) {
+      if (group[i] === stage) {
+        const i3 = i * 3;
+        // 分层依次飘落（由底到顶错落 0 ~ 1.75 秒）
+        actTime[i] = clock + delay[i] * 1.25;
+        // 从树正上方高空树冠区起落，自带微弱水平落叶飘散初速度
+        pos[i3] = shape[i3] * rand(0.85, 1.35) + rand(-1.6, 1.6);
+        pos[i3 + 1] = H + rand(3.5, 12.0);
+        pos[i3 + 2] = shape[i3 + 2] * rand(0.85, 1.35) + rand(-1.6, 1.6);
+        vel[i3] = rand(-1.2, 1.2);
+        vel[i3 + 1] = rand(-2.2, -0.6);
+        vel[i3 + 2] = rand(-1.2, 1.2);
+      }
+    }
     hintEl.textContent = HINTS[stage];
     dots.forEach((d, k) => d.classList.toggle('on', k < stage));
     titleEl.textContent = 'Merry Christmas';
     titleEl.classList.remove('cn');
     titleEl.classList.toggle('show', stage === 3);
-    bloomPulse = 1;
+    bloomPulse = 0.75;
     playGrabChime(stage);
     if (stage === 3) startChristmasBgm();
-    flashEl.style.transition = 'none'; flashEl.style.opacity = 1;
+    flashEl.style.transition = 'none'; flashEl.style.opacity = 0.75;
     requestAnimationFrame(() => { flashEl.style.transition = 'opacity .8s'; flashEl.style.opacity = 0; });
   } else if (grabCount < 10) {
     // 第 4 次：等第一波烟花绽放后（~0.85 秒）才弹出“千万不要抓握满 10 次”警告；第 5~9 次实时倒数
@@ -1559,11 +1580,20 @@ function frame(now) {
     const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
     const dx = tx - px, dy = ty - py, dz = tz - pz;
     let ax = dx * k, ay = dy * k, az = dz * k;
-    if (active) {                                  // 汇聚时绕轴旋转，形成漩涡
+    if (active) {
       const d = Math.hypot(dx, dy, dz);
-      const rl = Math.hypot(px, pz) + 0.001;
-      const sw = Math.min(d, 6) * (useNailong ? 1.5 : 2.2);
-      ax += (-pz / rl) * sw; az += (px / rl) * sw;
+      if (useNailong) {
+        // 奶龙汇聚时保留漩涡感
+        const rl = Math.hypot(px, pz) + 0.001;
+        const sw = Math.min(d, 6) * 1.5;
+        ax += (-pz / rl) * sw; az += (px / rl) * sw;
+      } else if (d > 0.35) {
+        // 圣诞树三阶段成型：落叶般轻盈左右摇曳飘落，落到位后立刻静止贴合树形
+        const sway = Math.min(d, 5.0) * 0.95;
+        const p = phase[i];
+        ax += Math.sin(clock * 4.2 + p) * sway;
+        az += Math.cos(clock * 3.7 + p * 1.3) * sway;
+      }
     }
     const e = Math.exp(-damp * dt);
     vel[i3] = vel[i3] * e + ax * dt;
