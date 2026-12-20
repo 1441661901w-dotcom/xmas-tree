@@ -456,20 +456,10 @@ const bgPlaneMat = new THREE.ShaderMaterial({
         uv.x = (uv.x - 0.5) * s + 0.5;
       }
 
-      // 下半部湖面：叠加极其细腻的实时横向微风涟漪，让冰湖倒影活起来
-      float waterMask = smoothstep(0.49, 0.36, uv.y);
-      float ripple = sin(uv.y * 140.0 - uTime * 2.1 + sin(uv.x * 18.0 + uTime * 0.7) * 1.4) * 0.0014 * waterMask;
-      vec2 sampleUv = clamp(vec2(uv.x + ripple, uv.y), vec2(0.002), vec2(0.998));
-      vec3 col = texture2D(uTex, sampleUv).rgb;
-
-      // 略微压暗成深邃电影暗夜氛围，同时中央微微暗角聚光，让前景巨型发光圣诞树更加突出夺目
-      float centerDark = 1.0 - 0.18 * exp(-dot((vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3), (vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3)));
-      col *= 0.74 * centerDark;
-
-      // 上半部天空极光 + 湖面极光倒影柔和呼吸光感
-      float auroraMask = smoothstep(0.06, 0.32, col.g - col.r * 0.55);
-      float breath = 1.0 + 0.16 * sin(uTime * 0.7 + uv.x * 6.5) * auroraMask;
-      col *= breath;
+      // 保持高清平安夜雪谷与银河星空原汁原味的电影级锐度，微弱压暗凸显前景圣诞树与烟花
+      vec3 col = texture2D(uTex, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
+      float centerDark = 1.0 - 0.14 * exp(-dot((vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3), (vUv - vec2(0.5, 0.45)) * vec2(1.8, 1.3)));
+      col *= 0.90 * centerDark;
 
       gl_FragColor = vec4(col, 1.0);
     }`,
