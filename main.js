@@ -23,7 +23,7 @@ const LOOK_AT = new THREE.Vector3(0, 7.6, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.46, 0.42, 0.46);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.30, 0.36, 0.52);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -115,24 +115,24 @@ for (let n = 0; n < N_TREE; n++, idx++) {
     const rMain = treeRadius(y);
     const turns = 4.6;
     const angle = t * Math.PI * 2 * turns + (strand / 6) * Math.PI * 2;
-    const ribbonW = (Math.random() - 0.5) * (0.48 * (1 - t * 0.65));
-    const radialOff = (Math.random() - 0.5) * (0.45 * (1 - t * 0.55));
+    const ribbonW = (Math.random() - 0.5) * (0.26 * (1 - t * 0.65));
+    const radialOff = (Math.random() - 0.5) * (0.24 * (1 - t * 0.55));
     const rr = Math.max(0.04, rMain + radialOff);
     x = Math.cos(angle) * rr;
     z = Math.sin(angle) * rr;
     y += ribbonW;
 
-    const topDim = 1.0 - 0.52 * t;                // 顶部自动控光，丝带条理从底到顶根根清晰
+    const topDim = 1.0 - 0.48 * t;                // 顶部自动控光，丝带柔和流畅不杂乱
     if (strand % 3 === 0) {
-      const g = rand(0.18, 0.38) * topDim;
-      c = [1.0 * g, 0.74 * g, 0.16 * g];          // 香槟暖金流光
-      sz = rand(0.058, 0.105);
-      tw = 0.42;
+      const g = rand(0.14, 0.28) * topDim;
+      c = [1.0 * g, 0.76 * g, 0.22 * g];          // 柔和香槟金丝带
+      sz = rand(0.045, 0.075);
+      tw = 0.16;
     } else {
-      const g = rand(0.14, 0.34) * topDim;
-      c = [0.02 * g, 0.96 * g, 0.32 * g];         // 剔透祖母绿光带
-      sz = rand(0.06, 0.11);
-      tw = 0.20;
+      const g = rand(0.12, 0.26) * topDim;
+      c = [0.02 * g, 0.92 * g, 0.30 * g];         // 清透祖母绿松光
+      sz = rand(0.048, 0.08);
+      tw = 0.08;
     }
   } else if (n < N_SPIRAL_CORE + N_FOLIAGE) {
     // 轻盈通透的 8 层星尘松枝填充，让树形饱满立体又不闷糊
@@ -227,12 +227,12 @@ for (let n = 0; n < N_GARLAND; n++, idx++) {
   const r = treeRadius(yBase) * 1.11 + (Math.random() - 0.5) * 0.24 * (1 - s * 0.55);
   const yOff = (Math.random() - 0.5) * 0.20 * (1 - s * 0.5);
   shape.set([Math.cos(a) * r, yBase + yOff, Math.sin(a) * r], i * 3);
-  const isSpark = n % 11 === 0;
-  const topDim = 1.0 - 0.55 * s;
-  const g = (isSpark ? rand(0.55, 0.85) : rand(0.24, 0.48)) * topDim * MOB_GAIN;
-  colShape.set(isSpark ? [1.0 * g, 0.95 * g, 0.76 * g] : [1.0 * g, 0.72 * g, 0.14 * g], i * 3);
-  sizeShape[i] = (isSpark ? rand(0.095, 0.15) : rand(0.05, 0.085)) * MOB_SIZE;
-  twinkleShape[i] = isSpark ? 0.95 : 0.45;
+    const isSpark = n % 18 === 0;
+    const topDim = 1.0 - 0.52 * s;
+    const g = (isSpark ? rand(0.38, 0.60) : rand(0.18, 0.34)) * topDim * MOB_GAIN;
+    colShape.set(isSpark ? [1.0 * g, 0.95 * g, 0.78 * g] : [1.0 * g, 0.74 * g, 0.18 * g], i * 3);
+    sizeShape[i] = (isSpark ? rand(0.07, 0.105) : rand(0.042, 0.068)) * MOB_SIZE;
+    twinkleShape[i] = isSpark ? 0.38 : 0.15;
   delay[i] = s * 1.25;
 }
 
@@ -401,9 +401,9 @@ const pointMat = new THREE.ShaderMaterial({
       vec2 p = gl_PointCoord - 0.5;
       float d = length(p);
       if (d > 0.5) discard;
-      // 柔和核心光晕 + 高闪烁灯珠/星芒的电影级十字钻石星光
+      // 克制柔和的星尘光晕（弱化十字星芒，画面更干净高级不杂乱）
       float core = pow(smoothstep(0.5, 0.0, d), 1.65);
-      float crossFlare = (exp(-abs(p.x) * 22.0 - abs(p.y) * 4.5) + exp(-abs(p.y) * 22.0 - abs(p.x) * 4.5)) * 0.55 * vFlare;
+      float crossFlare = (exp(-abs(p.x) * 24.0 - abs(p.y) * 5.0) + exp(-abs(p.y) * 24.0 - abs(p.x) * 5.0)) * 0.16 * vFlare;
       float a = min(1.0, core + crossFlare * smoothstep(0.5, 0.1, d));
       gl_FragColor = vec4(vColor * a, a);
     }`,
@@ -509,8 +509,8 @@ const snowGlow = new THREE.Mesh(snowGlowGeo, snowGlowMat);
 snowGlow.position.y = -1.28;
 scene.add(snowGlow);
 
-// ---- 电影级景深前景柔焦光斑（Bokeh Orbs：营造梦幻空间纵深） ----
-const BOKEH = IS_MOBILE ? 90 : 240;
+// ---- 前景柔焦光斑已精简关闭，保持冰山冰湖与圣诞树画面干净克制 ----
+const BOKEH = 0;
 const bokehPos = new Float32Array(BOKEH * 3);
 const bokehCol = new Float32Array(BOKEH * 3);
 const bokehSize = new Float32Array(BOKEH);
@@ -861,8 +861,8 @@ const nailongSize = new Float32Array(N);
   img.src = './assets/nailong.png';
 })();
 
-// ---- 飘雪 ----
-const SNOW = IS_MOBILE ? 600 : 1500;
+// ---- 飘雪（克制轻盈的极地微雪） ----
+const SNOW = IS_MOBILE ? 350 : 650;
 const snowPos = new Float32Array(SNOW * 3);
 const snowSpd = new Float32Array(SNOW);
 for (let i = 0; i < SNOW; i++) {
@@ -1599,8 +1599,8 @@ function frame(now) {
   bokehGeo.attributes.position.needsUpdate = true;
 
   bloomPulse *= Math.exp(-2.5 * dt);
-  const baseBloom = nailongMode ? 0.22 : 0.46;
-  bloom.strength = baseBloom + bloomPulse * 0.45 + (!nailongMode && stage === 3 ? 0.06 : 0);
+  const baseBloom = nailongMode ? 0.20 : 0.30;
+  bloom.strength = baseBloom + bloomPulse * 0.35 + (!nailongMode && stage === 3 ? 0.04 : 0);
   pointMat.uniforms.uTime.value = clock;
   bokehMat.uniforms.uTime.value = clock;
   bokehMat.uniforms.uScale.value = pointMat.uniforms.uScale.value;
