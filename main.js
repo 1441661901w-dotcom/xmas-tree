@@ -28,20 +28,20 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ============================================================
-//  粒子分组：奢华螺旋流光圣诞树（抖音爆火级螺旋丝带架构 + 湖面星河漩涡 + 宝石挂饰 + 钻石星芒）
+//  粒子分组（精炼星尘粒子负责开场漂浮、漩涡汇聚成型、与第 10 抓炸裂变奶龙）
 // ============================================================
-const H = 13.8;        // 优雅黄金比例树高
-const R = 5.8;         // 底部优雅展开半径
-const N_TREE = IS_MOBILE ? 22000 : 56000;
-const N_BALLS = IS_MOBILE ? 2600 : 6500;
-const N_GARLAND = IS_MOBILE ? 3600 : 9000;
-const N_RIBBON = IS_MOBILE ? 1600 : 4000;
-const N_ICICLES = IS_MOBILE ? 900 : 2400;
-const N_LIGHTS = IS_MOBILE ? 1800 : 4500;
-const N_STAR = IS_MOBILE ? 1500 : 3600;
+const H = 13.8;
+const R = 5.4;
+const N_TREE = IS_MOBILE ? 10000 : 18000;
+const N_BALLS = IS_MOBILE ? 2000 : 3500;
+const N_GARLAND = IS_MOBILE ? 1600 : 3000;
+const N_RIBBON = IS_MOBILE ? 800 : 1500;
+const N_ICICLES = IS_MOBILE ? 500 : 1000;
+const N_LIGHTS = IS_MOBILE ? 800 : 1500;
+const N_STAR = IS_MOBILE ? 800 : 1500;
 const N = N_TREE + N_BALLS + N_GARLAND + N_RIBBON + N_ICICLES + N_LIGHTS + N_STAR;
-const MOB_GAIN = IS_MOBILE ? 1.45 : 1.0;
-const MOB_SIZE = IS_MOBILE ? 1.22 : 1.0;
+const MOB_GAIN = IS_MOBILE ? 1.3 : 1.0;
+const MOB_SIZE = IS_MOBILE ? 1.15 : 1.0;
 const G_TREE = 1, G_DECO = 2, G_STAR = 3;   // 组号 == 第几次抓握点亮
 
 const pos = new Float32Array(N * 3);     // 当前位置
@@ -416,6 +416,308 @@ points.frustumCulled = false;
 scene.add(points);
 
 // ============================================================
+//  实体写实 3D 圣诞树（粒子汇聚后实体化显现：真松针层叠枝叶 + 烤漆金属彩球 + 3D 鎏金红丝带 + 立体五角星）
+// ============================================================
+const concreteTreeRoot = new THREE.Group();
+const treeBodyGroup = new THREE.Group();
+const treeDecoGroup = new THREE.Group();
+const treeStarGroup = new THREE.Group();
+concreteTreeRoot.add(treeBodyGroup, treeDecoGroup, treeStarGroup);
+scene.add(concreteTreeRoot);
+
+// 1. 手绘写实松针枝叶贴图（中心枝干 + 密集针叶 + 枝梢霜雪）
+function createPineFrondTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+
+  // 中心木质小枝
+  ctx.strokeStyle = '#2d1c0e';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(128, 250);
+  ctx.lineTo(128, 24);
+  ctx.stroke();
+
+  // 密集层叠松针（由深松绿到嫩翠绿，再点缀枝梢薄雪）
+  for (let pass = 0; pass < 3; pass++) {
+    const count = pass === 0 ? 180 : pass === 1 ? 150 : 65;
+    for (let k = 0; k < count; k++) {
+      const t = k / count;                         // 0=底部, 1=梢端
+      const y0 = 244 - t * 212;
+      const side = (k % 2 === 0 ? 1 : -1);
+      const maxLen = (1 - t * 0.72) * (pass === 0 ? 95 : pass === 1 ? 78 : 55);
+      const len = maxLen * (0.65 + Math.random() * 0.45);
+      const ang = -Math.PI / 2 + side * (0.45 + Math.random() * 0.55);
+      const x1 = 128 + Math.cos(ang) * len;
+      const y1 = y0 + Math.sin(ang) * len;
+      if (pass === 0) {
+        ctx.strokeStyle = `rgb(${8 + (Math.random() * 10) | 0}, ${42 + (Math.random() * 24) | 0}, ${20 + (Math.random() * 14) | 0})`;
+        ctx.lineWidth = 4.2;
+      } else if (pass === 1) {
+        ctx.strokeStyle = `rgb(${14 + (Math.random() * 18) | 0}, ${74 + (Math.random() * 38) | 0}, ${32 + (Math.random() * 20) | 0})`;
+        ctx.lineWidth = 2.8;
+      } else {
+        // 枝梢薄雪霜
+        if (t < 0.35 && Math.random() < 0.55) continue;
+        ctx.strokeStyle = `rgba(218, 236, 252, ${0.45 + Math.random() * 0.42})`;
+        ctx.lineWidth = 2.2;
+      }
+      ctx.beginPath();
+      ctx.moveTo(128 + side * 2, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const frondTex = createPineFrondTexture();
+const treeFadeMats = [];
+const decoFadeMats = [];
+const starFadeMats = [];
+
+const frondMat = new THREE.MeshStandardMaterial({
+  map: frondTex,
+  alphaTest: 0.25,
+  side: THREE.DoubleSide,
+  roughness: 0.82,
+  metalness: 0.04,
+  transparent: true,
+  opacity: 0,
+});
+const coreConeMat = new THREE.MeshStandardMaterial({
+  color: 0x0b2e19,
+  roughness: 0.92,
+  metalness: 0.02,
+  transparent: true,
+  opacity: 0,
+});
+const trunkRealMat = new THREE.MeshStandardMaterial({
+  color: 0x4a2912,
+  roughness: 0.95,
+  transparent: true,
+  opacity: 0,
+});
+treeFadeMats.push(frondMat, coreConeMat, trunkRealMat);
+
+// 实体树干
+const realTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 2.5, 18), trunkRealMat);
+realTrunk.position.y = -0.1;
+treeBodyGroup.add(realTrunk);
+
+// 8 层裙摆式波浪松针塔芯（带自然起伏褶皱与松针纹理，彻底告别光滑圆锥感）
+const skirtTex = (() => {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0c301a';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const len = 6 + Math.random() * 14;
+    const ang = Math.PI / 2 + (Math.random() - 0.5) * 1.1;
+    const g = 36 + (Math.random() * 52) | 0;
+    ctx.strokeStyle = y > 215 && Math.random() < 0.35
+      ? 'rgba(210,232,250,0.45)'
+      : `rgb(${8 + (g * 0.18) | 0},${g},${16 + (g * 0.35) | 0})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+coreConeMat.map = skirtTex;
+coreConeMat.color.setHex(0xffffff);
+
+const SKIRT_TIERS = 8;
+for (let s = 0; s < SKIRT_TIERS; s++) {
+  const tf = s / (SKIRT_TIERS - 1);
+  const segR = 40;
+  const tierH = (H / SKIRT_TIERS) * 1.85;
+  const botR = R * Math.pow(1 - tf * 0.86, 1.02) * 0.92;
+  const gCone = new THREE.ConeGeometry(botR, tierH, segR, 4, true);
+  const gp = gCone.attributes.position;
+  for (let k = 0; k < gp.count; k++) {
+    const x = gp.getX(k), y = gp.getY(k), z = gp.getZ(k);
+    const a = Math.atan2(z, x);
+    const edgeFactor = THREE.MathUtils.clamp(0.5 - y / tierH, 0, 1);
+    // 波浪形松枝裙摆凹凸
+    const wave = 1.0 + (Math.sin(a * (10 - Math.floor(tf * 4)) + s * 1.3) * 0.11
+                      + Math.cos(a * 17 + s) * 0.05) * edgeFactor;
+    gp.setX(k, x * wave);
+    gp.setZ(k, z * wave);
+    gp.setY(k, y - Math.sin(a * 10 + s) * 0.14 * edgeFactor);
+  }
+  gCone.computeVertexNormals();
+  const skirt = new THREE.Mesh(gCone, coreConeMat);
+  skirt.position.y = 0.75 + tf * (H - 1.55) + tierH * 0.42;
+  treeBodyGroup.add(skirt);
+}
+
+// 13 层蓬松外展写实霜雪松针枝叶（正面舒展叠层，不再侧切扎刺）
+const frondGeo = new THREE.PlaneGeometry(1, 1, 2, 3);
+const fp = frondGeo.attributes.position;
+for (let k = 0; k < fp.count; k++) {
+  const vy = fp.getY(k) + 0.5;
+  fp.setZ(k, -vy * vy * 0.18);
+}
+frondGeo.translate(0, 0.5, 0);
+frondGeo.computeVertexNormals();
+
+const REAL_TIERS = 13;
+for (let tier = 0; tier < REAL_TIERS; tier++) {
+  const tf = tier / (REAL_TIERS - 1);
+  const y = 0.85 + tf * (H - 1.25);
+  const boughs = Math.max(7, Math.round(22 - tf * 13));
+  const bLen = R * Math.pow(1 - tf * 0.90, 0.98) * 0.62;
+  for (let b = 0; b < boughs; b++) {
+    const a = (b / boughs) * Math.PI * 2 + tier * 0.53 + rand(-0.08, 0.08);
+    const frond = new THREE.Mesh(frondGeo, frondMat);
+    const w = bLen * rand(0.95, 1.25);
+    const l = bLen * rand(0.92, 1.15);
+    frond.scale.set(w, l, 1);
+    const radOff = R * Math.pow(1 - tf * 0.88, 1.0) * 0.48;
+    frond.position.set(Math.cos(a) * radOff, y + rand(-0.14, 0.14), Math.sin(a) * radOff);
+    frond.rotation.order = 'YXZ';
+    frond.rotation.y = -a + Math.PI / 2;
+    frond.rotation.x = 0.52 + (1 - tf) * 0.16 + rand(-0.06, 0.06);
+    frond.rotation.z = rand(-0.10, 0.10);
+    treeBodyGroup.add(frond);
+  }
+}
+
+// 2. 实体 3D 烤漆金属彩球 + 3D 鎏金彩带 + 3D 绯红丝带 + 3D 暖光灯珠（第 2 次抓握显现）
+const baublePalette = [
+  { color: 0xd91426, emissive: 0x3a0408 }, // 宝石红
+  { color: 0xf7be38, emissive: 0x4a3204 }, // 香槟金
+  { color: 0x2268f0, emissive: 0x061a44 }, // 皇家蓝
+  { color: 0xf0e8f5, emissive: 0x2a2630 }, // 珍珠银
+  { color: 0xe62e78, emissive: 0x3a081e }, // 玫红
+];
+const baubleMats = baublePalette.map((p) => {
+  const m = new THREE.MeshStandardMaterial({
+    color: p.color,
+    emissive: p.emissive,
+    metalness: 0.78,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0,
+  });
+  decoFadeMats.push(m);
+  return m;
+});
+const baubleGeo = new THREE.SphereGeometry(1, 16, 12);
+const placedBaubles = [];
+while (placedBaubles.length < 88) {
+  const y = rand(1.1, H - 1.3);
+  const a = Math.random() * Math.PI * 2;
+  const r = treeRadius(y) * 0.96;
+  const p = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+  if (placedBaubles.every((o) => o.distanceTo(p) > 0.92)) {
+    placedBaubles.push(p);
+    const rad = rand(0.20, 0.31);
+    const m = new THREE.Mesh(baubleGeo, baubleMats[placedBaubles.length % baubleMats.length]);
+    m.scale.setScalar(rad);
+    m.position.copy(p);
+    treeDecoGroup.add(m);
+  }
+}
+
+// 3D 鎏金实体丝带管 & 绯红丝绒缎带管
+function makeRibbonMesh(turns, phaseOff, radiusMul, tubeRad, colorHex, emissiveHex) {
+  const pts = [];
+  const steps = 160;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const y = 0.85 + t * (H - 1.55);
+    const a = t * Math.PI * 2 * turns + phaseOff;
+    const sag = -Math.abs(Math.sin(a * 3.0)) * 0.20 * (1 - t * 0.5);
+    const r = treeRadius(y) * radiusMul;
+    pts.push(new THREE.Vector3(Math.cos(a) * r, y + sag, Math.sin(a) * r));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const geoTube = new THREE.TubeGeometry(curve, 180, tubeRad, 8, false);
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: emissiveHex,
+    metalness: 0.82,
+    roughness: 0.22,
+    transparent: true,
+    opacity: 0,
+  });
+  decoFadeMats.push(mat);
+  return new THREE.Mesh(geoTube, mat);
+}
+treeDecoGroup.add(makeRibbonMesh(5.2, 0, 1.01, 0.065, 0xffcc44, 0x6b4608));
+treeDecoGroup.add(makeRibbonMesh(-4.2, 1.4, 0.99, 0.055, 0xc81628, 0x40040a));
+
+// 3D 暖白微光小灯泡（180 颗实体发光灯泡）
+const bulbMat = new THREE.MeshStandardMaterial({
+  color: 0xfff5d6,
+  emissive: 0xffd27a,
+  emissiveIntensity: 1.8,
+  roughness: 0.2,
+  transparent: true,
+  opacity: 0,
+});
+decoFadeMats.push(bulbMat);
+const bulbGeo = new THREE.SphereGeometry(0.085, 8, 8);
+for (let k = 0; k < 170; k++) {
+  const t = 1 - Math.sqrt(Math.random());
+  const y = 0.9 + t * (H - 1.4);
+  const a = k * 2.39996;
+  const r = treeRadius(y) * rand(0.95, 1.04);
+  const b = new THREE.Mesh(bulbGeo, bulbMat);
+  b.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+  treeDecoGroup.add(b);
+}
+
+// 3. 实体 3D 切面金属金色五角星（第 3 次抓握显现）
+const starShape = new THREE.Shape();
+for (let k = 0; k < 10; k++) {
+  const a = Math.PI / 2 + (k * Math.PI) / 5;
+  const r = k % 2 === 0 ? 1.15 : 0.46;
+  if (k === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+}
+starShape.closePath();
+const star3DGeo = new THREE.ExtrudeGeometry(starShape, {
+  depth: 0.22,
+  bevelEnabled: true,
+  bevelThickness: 0.14,
+  bevelSize: 0.10,
+  bevelSegments: 2,
+});
+star3DGeo.center();
+const star3DMat = new THREE.MeshStandardMaterial({
+  color: 0xffe066,
+  emissive: 0xd88c14,
+  emissiveIntensity: 1.15,
+  metalness: 0.88,
+  roughness: 0.16,
+  transparent: true,
+  opacity: 0,
+});
+starFadeMats.push(star3DMat);
+const realStarMesh = new THREE.Mesh(star3DGeo, star3DMat);
+realStarMesh.position.set(0, H + 0.72, 0);
+treeStarGroup.add(realStarMesh);
+
+treeBodyGroup.visible = false;
+treeDecoGroup.visible = false;
+treeStarGroup.visible = false;
+
+// ============================================================
 //  电影级固定视角背景：远处冰山 + 天上极光 + 地面镜面冰湖（零拉伸、零镜像接缝、带动态水波与极光呼吸）
 // ============================================================
 const antTex = new THREE.TextureLoader().load('./assets/antarctica_bg.jpg');
@@ -569,16 +871,19 @@ const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
 bokehPoints.frustumCulled = false;
 scene.add(bokehPoints);
 
-// ---- 暗淡极地光照 ----
-scene.add(new THREE.HemisphereLight(0x3a7a8c, 0x0b1a2a, 1.05));
-const moonLight = new THREE.DirectionalLight(0x7fb4dc, 0.72);
-moonLight.position.set(-35, 42, -30);
+// ---- 实体圣诞树专属精致多向打光（月光轮廓光 + 极光冷辅光 + 暖金正面柔光） ----
+scene.add(new THREE.HemisphereLight(0x88c8e8, 0x0c1a2e, 1.35));
+const moonLight = new THREE.DirectionalLight(0xaad6ff, 1.15);
+moonLight.position.set(-22, 30, 18);
 scene.add(moonLight);
-const auroraFill = new THREE.DirectionalLight(0x2eb886, 0.38);
-auroraFill.position.set(25, 35, 20);
+const frontWarm = new THREE.DirectionalLight(0xffe0b0, 1.10);
+frontWarm.position.set(14, 16, 26);
+scene.add(frontWarm);
+const auroraFill = new THREE.DirectionalLight(0x3de8a4, 0.55);
+auroraFill.position.set(25, 32, -18);
 scene.add(auroraFill);
-const treeGlow = new THREE.PointLight(0xffc26b, 0, 22, 1.5);
-treeGlow.position.set(0, 3.0, 0);
+const treeGlow = new THREE.PointLight(0xffc26b, 0, 26, 1.4);
+treeGlow.position.set(0, 6.0, 4.0);
 scene.add(treeGlow);
 
 const glowDiscMat = { uniforms: { uGlow: { value: 0 } } };
@@ -1425,13 +1730,20 @@ function frame(now) {
   camera.position.set(0, camY, camR);
   camera.lookAt(LOOK_AT);
 
-  // 圣诞树缓慢自转 + 挥手/拖拽惯性加速旋转（奶龙成型后面向观众捧腹大笑晃动）
+  // 圣诞树缓慢自转 + 挥手/拖拽惯性加速旋转（实体 3D 圣诞树与粒子完全同步）
   if (nailongMode) {
     treeOmega = 0;
     const diffA = Math.atan2(Math.sin(0 - points.rotation.y), Math.cos(0 - points.rotation.y));
     points.rotation.y += diffA * (1 - Math.exp(-3.5 * dt));
     const bounce = clock >= nailongFormedAt ? Math.abs(Math.sin(clock * 7.8)) * 0.42 : 0;
     points.position.y += (bounce - points.position.y) * (1 - Math.exp(-8 * dt));
+    // 第 10 抓炸裂：实体圣诞树瞬间消散化为满天飞散粒子
+    for (const m of treeFadeMats) m.opacity = 0;
+    for (const m of decoFadeMats) m.opacity = 0;
+    for (const m of starFadeMats) m.opacity = 0;
+    treeBodyGroup.visible = false;
+    treeDecoGroup.visible = false;
+    treeStarGroup.visible = false;
     if (nailongPlane && nailongPlaneMat) {
       const targetOp = clock >= nailongFormedAt - 0.55 ? 0.96 : 0;
       nailongPlaneMat.opacity += (targetOp - nailongPlaneMat.opacity) * (1 - Math.exp(-3.2 * dt));
@@ -1443,6 +1755,21 @@ function frame(now) {
     if (!dragging) points.rotation.y += (treeOmega + (stage > 0 ? 0.16 : 0.04)) * dt;
     treeOmega *= Math.exp(-1.6 * dt);
     points.position.y += (0 - points.position.y) * (1 - Math.exp(-5 * dt));
+    concreteTreeRoot.rotation.y = points.rotation.y;
+    realStarMesh.rotation.y = clock * 0.9;
+
+    // 随粒子汇聚逐层丝滑实体化显现：第 1 抓树身 → 第 2 抓装饰 → 第 3 抓五角星
+    const fadeSpd = 1 - Math.exp(-1.8 * dt);
+    const tBody = stage >= 1 ? 1.0 : 0.0;
+    const tDeco = stage >= 2 ? 1.0 : 0.0;
+    const tStar = stage >= 3 ? 1.0 : 0.0;
+    for (const m of treeFadeMats) m.opacity += (tBody - m.opacity) * fadeSpd;
+    for (const m of decoFadeMats) m.opacity += (tDeco - m.opacity) * fadeSpd;
+    for (const m of starFadeMats) m.opacity += (tStar - m.opacity) * fadeSpd;
+    treeBodyGroup.visible = treeFadeMats[0].opacity > 0.01;
+    treeDecoGroup.visible = decoFadeMats[0].opacity > 0.01;
+    treeStarGroup.visible = starFadeMats[0].opacity > 0.01;
+
     if (nailongPlane && nailongPlaneMat) {
       nailongPlaneMat.opacity += (0 - nailongPlaneMat.opacity) * (1 - Math.exp(-8 * dt));
       nailongPlane.visible = nailongPlaneMat.opacity > 0.01;
